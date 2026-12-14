@@ -33,4 +33,16 @@ locals {
   # The OTHER environment's range. The "block-other-environment" route drops
   # traffic to it, so this environment can never reach the other one.
   other_environment_address_space = "10.10.0.0/16"
+
+  # AKS (Kubernetes) settings. AKS is planned but NOT applied until the
+  # presentation (see _envcommon/kubernetes-cluster.hcl).
+  aks = {
+    # MAJOR.MINOR; Azure fills in the newest patch. 1.36 is eastus2's default.
+    kubernetes_version = "1.36"
+
+    # 2 vCPU / 4 GiB, ~$59/month per node. Chosen because this subscription
+    # has 0 quota for the cheaper B-series v2, and 10 vCPUs for this family.
+    node_vm_size = "Standard_D2als_v7"
+    node_count   = 2
+  }
 }
