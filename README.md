@@ -14,7 +14,8 @@ terraform-azure-live/
 │   ├── resource-group.hcl
 │   ├── vnet.hcl  subnet.hcl  nsg.hcl  nsg-rule.hcl
 │   ├── route-table.hcl  route.hcl
-│   └── subnet-nsg-association.hcl  subnet-route-table-association.hcl
+│   ├── subnet-nsg-association.hcl  subnet-route-table-association.hcl
+│   └── managed-identity.hcl  container-registry.hcl  role-assignment.hcl  kubernetes-cluster.hcl
 ├── dev/
 │   ├── env.hcl               Dev's own values (environment name, address ranges, subnets)
 │   ├── resource-group/
@@ -30,6 +31,11 @@ terraform-azure-live/
 │       ├── routes/{default-to-internet, block-other-environment}/
 │       ├── nsg-associations/{aks,endpoints}/
 │       └── route-table-associations/{aks,endpoints}/
+│   ├── identities/aks/       Managed identity for the AKS control plane
+│   ├── acr/                  Container registry
+│   ├── role-assignments/{aks-network-contributor-subnet,
+│   │                     aks-network-contributor-route-table, aks-kubelet-acr-pull}/
+│   └── aks/                  Kubernetes cluster (PLAN ONLY until the presentation)
 ├── prod/                     Same layout as dev, with prod's values
 └── bootstrap/                One-time manual setup (see bootstrap/README.md)
     ├── bootstrap-state.sh
@@ -164,3 +170,34 @@ Then review the plan and the lock file change in a pull request.
 ## Destroying
 
 Environments are destroyed through the GitHub Actions workflow (Section 5), in reverse dependency order, when they aren't being used. The state storage in `rg-tfstate` is kept until the very end of the project (see `bootstrap/README.md`).
+
+## Platform components
+
+| Unit | Dev | Prod |
+|---|---|---|
+| `identities/aks` | `id-lopez-dev-eus2-aks` | `id-lopez-prod-eus2-aks` |
+| `acr` | `acrlopezdeveus2` (Basic) | `acrlopezprodeus2` (Basic) |
+| `aks` | `aks-lopez-dev-eus2`, 1 x Standard_D2als_v7 | `aks-lopez-prod-eus2`, 2 x Standard_D2als_v7 |
+
+Role assignments (smallest possible scope, defined in `_envcommon/role-assignment.hcl`):
+
+| Folder | Who | Role | On |
+|---|---|---|---|
+| `aks-network-contributor-subnet` | AKS identity | Network Contributor | the AKS subnet |
+| `aks-network-contributor-route-table` | AKS identity | Network Contributor | the route table |
+| `aks-kubelet-acr-pull` | AKS nodes (kubelet identity) | AcrPull | the registry |
+
+AKS waits (`dependencies` block) until its subnet's NSG and route table are attached and both Network Contributor assignments exist.
+
+**VM size:** this subscription has 0 vCPU quota for B-series v2 in eastus2, so the nodes use `Standard_D2als_v7` (2 vCPU / 4 GiB, ~$59/month each). Set in `env.hcl` under `aks`.
+
+### AKS is not applied until the presentation
+
+`aks` and `role-assignments/aks-kubelet-acr-pull` define a `deploy_aks` feature flag (default `false`):
+
+| Command | Flag off (default) | `--feature deploy_aks=true` |
+|---|---|---|
+| `plan` | runs | runs |
+| `run --all ... apply` | unit is **Excluded** | runs |
+| `apply` in `aks/` | **fails** with "BLOCKED" | runs |
+

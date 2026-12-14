@@ -1,0 +1,11 @@
+# The environment's container registry.
+# Everything comes from root.hcl and _envcommon/container-registry.hcl; this
+# environment's values come from dev/env.hcl.
+
+include "root" {
+  path = find_in_parent_folders("root.hcl")
+}
+
+include "envcommon" {
+  path = "${dirname(find_in_parent_folders("root.hcl"))}/_envcommon/container-registry.hcl"
+}
