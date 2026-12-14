@@ -1,0 +1,93 @@
+# Bootstrap: Terraform state storage
+
+**One-time, manual setup.** Everything else in Azure is created by Terraform/Terragrunt through GitHub Actions. This is the documented exception the project brief allows: *"Document any one-time authentication and state backend bootstrap requirements."*
+
+## Why it's manual
+
+Terraform keeps its **state**, a record of everything it created, in an Azure Storage account. Terraform can't create the storage it needs *before* it can run, so this storage is created once, by hand, with `bootstrap-state.sh`.
+
+## What it creates
+
+Subscription **lopez-test**, region **eastus2**:
+
+| Item | Name | Purpose |
+|---|---|---|
+| Resource group | `rg-tfstate` | Holds only the state storage, separate from dev and prod |
+| Storage account | `stlopeztfstate001` | Stores the state files |
+| Container | `tfstate-dev` | Dev state only |
+| Container | `tfstate-prod` | Prod state only (isolated from dev) |
+| Role assignment | Storage Blob Data Contributor, for the person running the script | Read/write state with your Entra ID sign-in (local plans) |
+| Lock | `lock-tfstate-do-not-delete` (CanNotDelete) on `rg-tfstate` | Prevents accidental deletion of the state |
+
+### Security settings
+
+| Setting | Value | Why |
+|---|---|---|
+| Shared keys | **off** | No master password; access only through Entra ID and roles |
+| Public blob access | off | Nothing is readable anonymously |
+| HTTPS only / TLS | on / 1.2 | Encrypted, modern connections only |
+| Cross-tenant replication | off | Data can't be copied to another organization |
+| Public network access | on | GitHub-hosted runners change IP addresses; every request still needs Entra ID |
+| Blob versioning | on | Every previous version of a state file is kept, so a damaged state can be restored |
+| Soft delete | 30 days | Deleted state files and containers can be restored |
+| Replication | Standard_LRS | Cheapest; state is tiny and versioned |
+
+**Cost:** state files are a few KB each, so this is well under $1 per month.
+
+## How state works here
+
+- **Remote state:** stored in the storage account, not on a laptop or a throwaway runner.
+- **State isolation:** one container per environment (`tfstate-dev`, `tfstate-prod`), and one state file per component inside it (e.g. `network/vnet/terraform.tfstate`). A mistake in one component can't damage another's state.
+- **State locking:** while Terraform runs, it puts a *lease* (a lock) on the state file. A second run waits or fails instead of overwriting it. This is automatic.
+
+## Run it
+
+Prerequisites: Azure CLI, logged in (`az login`), Owner on lopez-test.
+
+```
+cd ~/azure-platform/terraform-azure-live
+./bootstrap/bootstrap-state.sh
+```
+
+The script refuses to run on any subscription other than lopez-test, shows what it will create, and waits for you to type `yes`. It is safe to run again: existing items are kept.
+
+## Check it worked
+
+```
+az group show -n rg-tfstate --query "{name:name, location:location}" -o table
+az storage account show -n stlopeztfstate001 -g rg-tfstate \
+  --query "{tls:minimumTlsVersion, sharedKey:allowSharedKeyAccess, publicBlob:allowBlobPublicAccess}" -o table
+az storage container list --account-name stlopeztfstate001 --auth-mode login --query "[].name" -o tsv
+az lock list -g rg-tfstate --query "[].{name:name, level:level}" -o table
+```
+
+## Terraform backend settings
+
+Used by the root `terragrunt.hcl`:
+
+```hcl
+resource_group_name  = "rg-tfstate"
+storage_account_name = "stlopeztfstate001"
+container_name       = "tfstate-dev"     # or "tfstate-prod"
+key                  = "<component path>/terraform.tfstate"
+use_azuread_auth     = true              # shared keys are off
+```
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `SubscriptionNotFound` from `check-name` | Microsoft.Storage wasn't registered yet. The script registers it first; run it again. |
+| "name is already taken" | Storage account names are global. Change `STORAGE_ACCOUNT` at the top of the script (and in the root `terragrunt.hcl`). |
+| Container creation keeps retrying | New role assignments take a few minutes to apply. The script retries for 5 minutes; if it still fails, run it again later. |
+| `AuthorizationPermissionMismatch` when Terraform reads state | Your identity (or the pipeline's) is missing `Storage Blob Data Contributor` on the account. |
+| `KeyBasedAuthenticationNotPermitted` | Something tried to use a shared key. Set `use_azuread_auth = true` in the backend. |
+
+## Destroying it (only at the very end of the project)
+
+**Destroy every dev and prod environment first.** Without the state, Terraform loses track of what it created.
+
+```
+az lock delete --name lock-tfstate-do-not-delete --resource-group rg-tfstate
+az group delete --name rg-tfstate
+```
