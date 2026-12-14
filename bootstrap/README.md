@@ -83,6 +83,28 @@ use_azuread_auth     = true              # shared keys are off
 | `AuthorizationPermissionMismatch` when Terraform reads state | Your identity (or the pipeline's) is missing `Storage Blob Data Contributor` on the account. |
 | `KeyBasedAuthenticationNotPermitted` | Something tried to use a shared key. Set `use_azuread_auth = true` in the backend. |
 
+## Step 2: register the Azure resource providers
+
+Azure services ("resource providers") start switched **off** in a new subscription. Creating a VNet, for example, fails with `MissingSubscriptionRegistration` until `Microsoft.Network` is registered. `register-providers.sh` switches on the ones this project uses:
+
+| Provider | Used for |
+|---|---|
+| Microsoft.Storage | Storage accounts |
+| Microsoft.Network | VNets, subnets, NSGs, route tables, load balancers |
+| Microsoft.ManagedIdentity | Managed identities |
+| Microsoft.ContainerRegistry | ACR |
+| Microsoft.ContainerService | AKS |
+| Microsoft.Compute | AKS node VMs and disks |
+| Microsoft.OperationalInsights | Log Analytics (optional AKS monitoring) |
+
+It's done once, by hand, because it's a subscription-wide setting, not a resource. That way the GitHub Actions identity never needs permission to change subscription settings. `root.hcl` sets `resource_provider_registrations = "none"` so Terraform never tries. It creates nothing, costs nothing and is safe to re-run.
+
+```
+./bootstrap/register-providers.sh
+```
+
+Check: `az provider list --query "[?registrationState=='Registered'].namespace" -o tsv`
+
 ## Destroying it (only at the very end of the project)
 
 **Destroy every dev and prod environment first.** Without the state, Terraform loses track of what it created.
