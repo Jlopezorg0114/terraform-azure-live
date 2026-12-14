@@ -11,12 +11,25 @@ terraform-azure-live/
 ├── root.hcl                  Shared by every component: state backend, provider, common inputs
 ├── common.hcl                Project-wide values: project name, region, module version, tags
 ├── _envcommon/               Shared recipes, one per component type (written once)
-│   └── resource-group.hcl
+│   ├── resource-group.hcl
+│   ├── vnet.hcl  subnet.hcl  nsg.hcl  nsg-rule.hcl
+│   ├── route-table.hcl  route.hcl
+│   └── subnet-nsg-association.hcl  subnet-route-table-association.hcl
 ├── dev/
-│   ├── env.hcl               Dev's own values (environment name, address range, sizes)
-│   └── resource-group/
-│       ├── terragrunt.hcl    Includes root.hcl + the recipe; nothing duplicated
-│       └── .terraform.lock.hcl
+│   ├── env.hcl               Dev's own values (environment name, address ranges, subnets)
+│   ├── resource-group/
+│   │   ├── terragrunt.hcl    Includes root.hcl + the recipe; nothing duplicated
+│   │   └── .terraform.lock.hcl
+│   └── network/
+│       ├── vnet/
+│       ├── subnets/{aks,endpoints}/
+│       ├── nsgs/{aks,endpoints}/
+│       ├── nsg-rules/{aks-allow-web-inbound, endpoints-allow-https-from-vnet,
+│       │              endpoints-deny-other-vnet-inbound}/
+│       ├── route-table/
+│       ├── routes/{default-to-internet, block-other-environment}/
+│       ├── nsg-associations/{aks,endpoints}/
+│       └── route-table-associations/{aks,endpoints}/
 ├── prod/                     Same layout as dev, with prod's values
 └── bootstrap/                One-time manual setup (see bootstrap/README.md)
     ├── bootstrap-state.sh
@@ -45,6 +58,47 @@ dev/resource-group/terragrunt.hcl
 | Region | eastus2 | eastus2 |
 
 Naming convention: `<type>-<project>-<environment>-<region>`.
+
+## Network design
+
+```
+vnet-lopez-<env>-eus2          10.10.0.0/16 (dev) | 10.20.0.0/16 (prod)
+├── snet-aks        x.x.1.0/24   AKS nodes (pods use a separate overlay range)
+│     nsg-...-aks        100  Allow TCP 80,443 from Internet (app load balancer)
+└── snet-endpoints  x.x.2.0/24   private endpoints; Microsoft.Storage service endpoint
+      nsg-...-endpoints  100  Allow TCP 443 from VirtualNetwork
+                         4000 Deny everything else from VirtualNetwork
+rt-lopez-<env>-eus2 (attached to both subnets)
+      default-to-internet      0.0.0.0/0                 -> Internet
+      block-other-environment  the other env's /16 range -> None (dropped)
+```
+
+### "The folder name is the key"
+
+Components of the same type share one recipe in `_envcommon/`, and the **folder name** selects the values:
+
+| Folder | Recipe looks up |
+|---|---|
+| `network/subnets/aks/` | `subnets["aks"]` in `env.hcl` |
+| `network/nsg-rules/aks-allow-web-inbound/` | `rules["aks-allow-web-inbound"]` in `_envcommon/nsg-rule.hcl` |
+| `network/routes/default-to-internet/` | `routes["default-to-internet"]` in `_envcommon/route.hcl` |
+| `network/nsg-associations/aks/` | `subnets/aks` + `nsgs/aks` |
+
+So every component file is the same two `include` blocks, and dev and prod differ **only** in `env.hcl`. To add a subnet: add it to both `env.hcl` files, then copy any subnet folder under the new name (plus its NSG and association folders).
+
+### Build order
+
+Set by `dependency` blocks in the recipes. Terragrunt runs them in this order, and skips anything whose dependency failed:
+
+```
+resource-group -> vnet -> subnets ──────────┐
+resource-group -> nsgs -> nsg-rules         ├─> nsg-associations
+                    └───────────────────────┘
+resource-group -> route-table -> routes     ┌─> route-table-associations
+                         └──────────────────┘
+```
+
+Every dependency has `mock_outputs` (placeholder values) so a whole environment can be **planned** before anything exists. They are allowed **only** for `validate` and `plan`, never for `apply`.
 
 ## Technologies
 
