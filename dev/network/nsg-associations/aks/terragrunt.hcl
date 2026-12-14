@@ -1,0 +1,11 @@
+# Attaches nsgs/aks to subnets/aks.
+# Everything comes from root.hcl and _envcommon/subnet-nsg-association.hcl; this
+# environment's values come from dev/env.hcl.
+
+include "root" {
+  path = find_in_parent_folders("root.hcl")
+}
+
+include "envcommon" {
+  path = "${dirname(find_in_parent_folders("root.hcl"))}/_envcommon/subnet-nsg-association.hcl"
+}

@@ -8,7 +8,30 @@
 locals {
   environment = "dev"
 
-  # The VNet's address range. Must NOT overlap prod (10.20.0.0/16), so the
-  # two networks could be connected later.
+  # The VNet's address range. Must NOT overlap the other environment
+  # (10.20.0.0/16), so the two networks could be connected later.
   vnet_address_space = ["10.10.0.0/16"]
+
+  # Subnets, carved out of the VNet range. The key ("aks", "endpoints") is
+  # the folder name under network/subnets/, network/nsgs/ and the
+  # association folders, so the shared recipes know which entry to use.
+  subnets = {
+    # AKS nodes. With Azure CNI Overlay, pods use a separate private range,
+    # so /24 (251 usable addresses) is plenty for nodes.
+    aks = {
+      address_prefixes  = ["10.10.1.0/24"]
+      service_endpoints = []
+    }
+
+    # Private connections to Azure services (later). Storage service
+    # endpoint on, so a storage account can be locked to this subnet.
+    endpoints = {
+      address_prefixes  = ["10.10.2.0/24"]
+      service_endpoints = ["Microsoft.Storage"]
+    }
+  }
+
+  # The OTHER environment's range. The "block-other-environment" route drops
+  # traffic to it, so this environment can never reach the other one.
+  other_environment_address_space = "10.20.0.0/16"
 }
