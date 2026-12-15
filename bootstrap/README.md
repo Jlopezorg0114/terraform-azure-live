@@ -113,3 +113,35 @@ Check: `az provider list --query "[?registrationState=='Registered'].namespace" 
 az lock delete --name lock-tfstate-do-not-delete --resource-group rg-tfstate
 az group delete --name rg-tfstate
 ```
+
+## oidc-setup.sh: GitHub Actions -> Azure sign-in (one time)
+
+The pipeline can't create the identity it signs in with, so this is the
+second documented bootstrap step. Run it once, after `bootstrap-state.sh`:
+
+```bash
+./bootstrap/oidc-setup.sh
+```
+
+| Creates | Details |
+|---|---|
+| App registrations `gh-terraform-azure-live-dev` / `-prod` | With a service principal each. **No client secret.** |
+| Federated credential (one per app) | Trusts GitHub tokens whose subject is `repo:Jlopezorg0114/terraform-azure-live:environment:<env>`, so the dev identity only works in the `dev` environment, prod only in `prod`. |
+| Contributor (subscription) | Create resource groups and resources. Can't grant permissions or remove locks. |
+| RBAC Administrator (subscription), **with a condition** | May only assign/remove **Network Contributor** and **AcrPull**, the two roles the code assigns. |
+| Storage Blob Data Contributor | Only on its own state container (`tfstate-dev` / `tfstate-prod`). |
+| GitHub environments | `dev`: any branch. `prod`: `main` only + required reviewer. |
+| Environment secrets | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`. These are IDs, not passwords; they're secrets only so they're masked in the (public) logs. |
+
+**How OIDC works:** each job asks GitHub for a short-lived token that says
+"repo X, environment Y". Azure checks it against the federated credential and
+returns a short-lived Azure token. Nothing reusable is ever stored.
+
+**Limitation:** dev and prod share one subscription, so both identities'
+Contributor role covers the whole subscription. Separate subscriptions would
+isolate them fully; the state containers are already isolated.
+
+**Remove:** delete the two app registrations (Entra ID > App registrations),
+which also removes their role assignments' principals, and delete the
+`dev`/`prod` environments in the repo settings.
+

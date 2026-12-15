@@ -1,0 +1,45 @@
+# Terragrunt APPLY: creates or changes resources in Azure.
+# Run "Terragrunt plan" with the same choices FIRST, and read its summary.
+#
+# Run it: Actions tab > "Terragrunt apply" > Run workflow, and choose
+#   Use workflow from  the branch (any branch for dev; main only for prod)
+#   Environment        dev or prod
+#   Directory          a folder inside the environment, e.g. resource-group,
+#                      network/vnet, network (all 15 network units), or "."
+# Or: gh workflow run terragrunt-apply.yml --ref <branch> -f environment=dev -f directory=resource-group
+#
+# Safety (in the shared workflow and the GitHub environments):
+#   - input checks before any Azure sign-in; prod only from main
+#   - prod waits for a required reviewer's approval before it starts
+#   - one apply per environment at a time; dependency order; AKS excluded
+#     (deploy_aks feature flag)
+
+name: Terragrunt apply
+
+run-name: "apply ${{ inputs.environment }}/${{ inputs.directory }} from ${{ github.ref_name }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment
+        type: choice
+        options: [dev, prod]
+        default: dev
+      directory:
+        description: Folder inside the environment, e.g. resource-group or network/vnet ("." = whole environment)
+        type: string
+        default: "."
+
+permissions:
+  contents: read
+
+jobs:
+  apply:
+    permissions:
+      contents: read
+      id-token: write # OIDC sign-in to Azure
+    uses: Jlopezorg0114/github-reusable-workflows/.github/workflows/terragrunt-apply.yml@v2.0.0
+    with:
+      environment: ${{ inputs.environment }}
+      directory: ${{ inputs.directory }}

@@ -6,3 +6,6 @@
 __pycache__/
 .venv/
 *.pyc
+
+# macOS folder metadata
+.DS_Store
