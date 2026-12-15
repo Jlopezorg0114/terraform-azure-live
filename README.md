@@ -203,35 +203,43 @@ AKS waits (`dependencies` block) until its subnet's NSG and route table are atta
 
 ## Deploying (GitHub Actions)
 
-Azure resources are created **only** by the **Deploy infrastructure** workflow
-(`.github/workflows/deploy.yml`), never from a laptop.
+Azure resources are created **only** by GitHub Actions, never from a laptop.
+There are two separate, manually started workflows:
 
-Actions tab -> **Deploy infrastructure** -> **Run workflow**:
+| Workflow | Does |
+|---|---|
+| **Terragrunt plan** (`terragrunt-plan.yml`) | Shows what would change. Changes nothing. |
+| **Terragrunt apply** (`terragrunt-apply.yml`) | Makes the changes. Run the plan first and read it. |
+
+Each is a short file that only collects the choices and calls the shared,
+versioned workflow in `github-reusable-workflows` (`@v2.0.0`).
+
+Actions tab -> pick the workflow -> **Run workflow**:
 
 | Choice | Meaning |
 |---|---|
 | Use workflow from | The branch to run from (any branch for dev; **main only** for prod) |
 | Environment | `dev` or `prod` |
-| Operation | `plan` (show changes) or `apply` (plan, then make the changes) |
 | Directory | A folder **inside** the environment: `resource-group`, `network/vnet`, `network` (all 15 network units), or `.` (the whole environment) |
 
 Or from a terminal:
 
 ```bash
-gh workflow run deploy.yml --ref main -f environment=dev -f operation=plan -f directory=resource-group
-gh run watch    # follow it live
+gh workflow run terragrunt-plan.yml  --ref main -f environment=dev -f directory=resource-group
+gh workflow run terragrunt-apply.yml --ref main -f environment=dev -f directory=resource-group
+gh run watch    # follow the latest run live
 ```
 
-Validation (before anything signs in to Azure): the directory is joined to
-the chosen environment, so it can't point at the other environment; it must
-exist and contain Terragrunt units; `..`, odd characters and names starting
-with `dev/`/`prod/` are refused; prod is refused unless the branch is `main`.
+Validation (shared `validate-terragrunt-target` action, before any Azure
+sign-in): the directory is joined to the chosen environment, so it can't
+point at the other one; it must exist and contain Terragrunt units; `..`,
+odd characters and directories starting with an environment folder are
+refused; prod is refused unless the branch is `main`.
 
 Protection: the `prod` GitHub environment only accepts `main` and requires
-approval by a reviewer for every job (plan and apply). `dev` runs without
-approval. Applies to the same environment never run at the same time. AKS
-stays excluded from apply (`deploy_aks` feature flag).
+approval by a reviewer before every prod job (plan and apply). `dev` runs
+without approval. Applies to one environment never overlap. AKS stays
+excluded from apply (`deploy_aks` feature flag).
 
 Sign-in: OIDC with federated credentials (`bootstrap/oidc-setup.sh`), one
 Azure identity per environment, no client secret anywhere.
-

@@ -1,0 +1,41 @@
+# Terragrunt PLAN: shows what WOULD change in Azure. Changes nothing.
+#
+# Run it: Actions tab > "Terragrunt plan" > Run workflow, and choose
+#   Use workflow from  the branch (any branch for dev; main only for prod)
+#   Environment        dev or prod
+#   Directory          a folder inside the environment, e.g. resource-group,
+#                      network/vnet, network (all 15 network units), or "."
+# Or: gh workflow run terragrunt-plan.yml --ref <branch> -f environment=dev -f directory=resource-group
+#
+# All the work (input checks, OIDC sign-in, terragrunt run --all plan) is in
+# the shared, versioned workflow in github-reusable-workflows.
+
+name: Terragrunt plan
+
+run-name: "plan ${{ inputs.environment }}/${{ inputs.directory }} from ${{ github.ref_name }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment
+        type: choice
+        options: [dev, prod]
+        default: dev
+      directory:
+        description: Folder inside the environment, e.g. resource-group or network/vnet ("." = whole environment)
+        type: string
+        default: "."
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    permissions:
+      contents: read
+      id-token: write # OIDC sign-in to Azure
+    uses: Jlopezorg0114/github-reusable-workflows/.github/workflows/terragrunt-plan.yml@v2.0.0
+    with:
+      environment: ${{ inputs.environment }}
+      directory: ${{ inputs.directory }}
