@@ -126,7 +126,7 @@ second documented bootstrap step. Run it once, after `bootstrap-state.sh`:
 | Creates | Details |
 |---|---|
 | App registrations `gh-terraform-azure-live-dev` / `-prod` | With a service principal each. **No client secret.** |
-| Federated credential (one per app) | Trusts GitHub tokens whose subject is `repo:Jlopezorg0114/terraform-azure-live:environment:<env>`, so the dev identity only works in the `dev` environment, prod only in `prod`. |
+| Federated credential (one per app) | Trusts GitHub tokens whose subject is `<prefix>:environment:<env>`, so the dev identity only works in the `dev` environment, prod only in `prod`. The prefix is read from GitHub (`repos/<repo>/actions/oidc/customization/sub`): with immutable subjects it includes permanent IDs, e.g. `repo:Jlopezorg0114@366863709/terraform-azure-live@1489564198`, so a recreated repo with the same name can't reuse the trust. |
 | Contributor (subscription) | Create resource groups and resources. Can't grant permissions or remove locks. |
 | RBAC Administrator (subscription), **with a condition** | May only assign/remove **Network Contributor** and **AcrPull**, the two roles the code assigns. |
 | Storage Blob Data Contributor | Only on its own state container (`tfstate-dev` / `tfstate-prod`). |
