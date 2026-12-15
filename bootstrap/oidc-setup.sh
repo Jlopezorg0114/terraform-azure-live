@@ -9,9 +9,14 @@
 #
 # For EACH environment (dev, prod) it creates, in Microsoft Entra ID:
 #   - app registration + service principal  gh-terraform-azure-live-<env>
-#   - federated credential: trust tokens from GitHub ONLY when they say
-#       repo:Jlopezorg0114/terraform-azure-live:environment:<env>
-#     (so the dev identity can only be used by jobs in the "dev" environment)
+#   - federated credential: trust tokens from GitHub ONLY when their
+#     "subject" is  <repo prefix>:environment:<env>
+#     (so the dev identity can only be used by jobs in the "dev" environment).
+#     The prefix is read from GitHub, because GitHub may include permanent
+#     IDs ("immutable subject"), e.g.
+#       repo:Jlopezorg0114@366863709/terraform-azure-live@1489564198
+#     which stops a deleted-and-recreated repo with the same name from
+#     reusing the trust.
 # and these role assignments (least privilege for what Terragrunt deploys):
 #   - Contributor on the subscription (create resource groups and resources;
 #     Contributor CANNOT give out permissions or remove the state lock)
@@ -74,6 +79,10 @@ SUB_SCOPE="/subscriptions/$SUBSCRIPTION_ID"
 STATE_ACCOUNT_ID=$(az storage account show -g "$STATE_RESOURCE_GROUP" -n "$STATE_STORAGE_ACCOUNT" --query id -o tsv)
 gh api "repos/$GITHUB_REPO" --jq .full_name >/dev/null
 REVIEWER_ID=$(gh api "users/$PROD_REVIEWER" --jq .id)
+# The exact subject prefix GitHub puts in this repo's OIDC tokens.
+SUBJECT_PREFIX=$(gh api "repos/$GITHUB_REPO/actions/oidc/customization/sub" --jq '.sub_claim_prefix // empty' 2>/dev/null || true)
+[[ -n "$SUBJECT_PREFIX" ]] || SUBJECT_PREFIX="repo:$GITHUB_REPO"
+echo "OIDC subject prefix: $SUBJECT_PREFIX"
 echo "OK: Azure '$current', GitHub repo $GITHUB_REPO, prod reviewer $PROD_REVIEWER."
 
 printf '%s\n' \
@@ -135,13 +144,18 @@ for env in "${ENVIRONMENTS[@]}"; do
 
   # --- 3. Federated credential (the OIDC trust) --------------------------------
   step "[$env] Federated credential for GitHub environment '$env'"
-  subject="repo:$GITHUB_REPO:environment:$env"
-  count=$(az ad app federated-credential list --id "$app_id" --query "[?subject=='$subject'] | length(@)" -o tsv)
-  if [[ "$count" == "0" ]]; then
-    params=$(printf '{"name":"github-%s","issuer":"https://token.actions.githubusercontent.com","subject":"%s","audiences":["api://AzureADTokenExchange"],"description":"GitHub Actions jobs in environment %s of %s"}' \
-      "$env" "$subject" "$env" "$GITHUB_REPO")
+  subject="$SUBJECT_PREFIX:environment:$env"
+  cred_name="github-$env"
+  params=$(printf '{"name":"%s","issuer":"https://token.actions.githubusercontent.com","subject":"%s","audiences":["api://AzureADTokenExchange"],"description":"GitHub Actions jobs in environment %s of %s"}' \
+    "$cred_name" "$subject" "$env" "$GITHUB_REPO")
+  current_subject=$(az ad app federated-credential list --id "$app_id" --query "[?name=='$cred_name'].subject | [0]" -o tsv)
+  if [[ -z "$current_subject" ]]; then
     retry az ad app federated-credential create --id "$app_id" --parameters "$params" --output none
     echo "   + trusts $subject"
+  elif [[ "$current_subject" != "$subject" ]]; then
+    retry az ad app federated-credential update --id "$app_id" --federated-credential-id "$cred_name" --parameters "$params" --output none
+    echo "   ~ updated: was $current_subject"
+    echo "              now $subject"
   else
     echo "   = already trusts $subject"
   fi

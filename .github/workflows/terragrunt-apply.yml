@@ -43,3 +43,7 @@ jobs:
     with:
       environment: ${{ inputs.environment }}
       directory: ${{ inputs.directory }}
+    # Let the shared workflow read this repo's secrets, including the
+    # environment secrets AZURE_CLIENT_ID / AZURE_TENANT_ID /
+    # AZURE_SUBSCRIPTION_ID. Without this, a called workflow sees none.
+    secrets: inherit
