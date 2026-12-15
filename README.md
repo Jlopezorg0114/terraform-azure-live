@@ -201,3 +201,37 @@ AKS waits (`dependencies` block) until its subnet's NSG and route table are atta
 | `run --all ... apply` | unit is **Excluded** | runs |
 | `apply` in `aks/` | **fails** with "BLOCKED" | runs |
 
+## Deploying (GitHub Actions)
+
+Azure resources are created **only** by the **Deploy infrastructure** workflow
+(`.github/workflows/deploy.yml`), never from a laptop.
+
+Actions tab -> **Deploy infrastructure** -> **Run workflow**:
+
+| Choice | Meaning |
+|---|---|
+| Use workflow from | The branch to run from (any branch for dev; **main only** for prod) |
+| Environment | `dev` or `prod` |
+| Operation | `plan` (show changes) or `apply` (plan, then make the changes) |
+| Directory | A folder **inside** the environment: `resource-group`, `network/vnet`, `network` (all 15 network units), or `.` (the whole environment) |
+
+Or from a terminal:
+
+```bash
+gh workflow run deploy.yml --ref main -f environment=dev -f operation=plan -f directory=resource-group
+gh run watch    # follow it live
+```
+
+Validation (before anything signs in to Azure): the directory is joined to
+the chosen environment, so it can't point at the other environment; it must
+exist and contain Terragrunt units; `..`, odd characters and names starting
+with `dev/`/`prod/` are refused; prod is refused unless the branch is `main`.
+
+Protection: the `prod` GitHub environment only accepts `main` and requires
+approval by a reviewer for every job (plan and apply). `dev` runs without
+approval. Applies to the same environment never run at the same time. AKS
+stays excluded from apply (`deploy_aks` feature flag).
+
+Sign-in: OIDC with federated credentials (`bootstrap/oidc-setup.sh`), one
+Azure identity per environment, no client secret anywhere.
+
