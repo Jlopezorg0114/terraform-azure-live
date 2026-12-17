@@ -145,3 +145,20 @@ isolate them fully; the state containers are already isolated.
 which also removes their role assignments' principals, and delete the
 `dev`/`prod` environments in the repo settings.
 
+## github-governance.sh: protect main (Section 6, one time)
+
+Run it after the CI workflow (`.github/workflows/ci.yml`) is on `main`:
+
+```bash
+./bootstrap/github-governance.sh
+```
+
+| Changes | Details |
+|---|---|
+| Collaborator `espinoza1285` | Write access, so their approvals count. They must accept the invitation. |
+| Merge settings | Squash merge only; branches deleted after merging. |
+| Ruleset `protect-main` | PR only, 1 code-owner approval (not by the last pusher), required check `Terragrunt / Format and validate` on an up-to-date branch, linear history, no force push, no deletion. **No bypass**, admins included. |
+
+GitHub settings only; nothing in Azure. Safe to re-run: it updates the
+ruleset instead of creating a second one. See [docs/GOVERNANCE.md](../docs/GOVERNANCE.md).
+

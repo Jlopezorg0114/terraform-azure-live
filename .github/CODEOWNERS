@@ -1,0 +1,24 @@
+# -----------------------------------------------------------------------------
+# CODEOWNERS: who must review changes, by path. GitHub asks them for a review
+# automatically, and the main branch ruleset requires an approval from a code
+# owner before a pull request can merge.
+#
+# Rules: the LAST matching line wins. Listing two people means EITHER can
+# approve. Nobody can approve their own pull request, so with two owners each
+# one reviews the other's changes. Owners need write access to the repo.
+# -----------------------------------------------------------------------------
+
+# Everything, by default.
+*                   @Jlopez0114 @espinoza1285
+
+# Production infrastructure.
+/prod/              @Jlopez0114 @espinoza1285
+
+# Shared Terragrunt config: changes here affect BOTH environments.
+/root.hcl           @Jlopez0114 @espinoza1285
+/common.hcl         @Jlopez0114 @espinoza1285
+/_envcommon/        @Jlopez0114 @espinoza1285
+
+# Pipelines, governance and the one-time Azure/GitHub setup scripts.
+/.github/           @Jlopez0114 @espinoza1285
+/bootstrap/         @Jlopez0114 @espinoza1285

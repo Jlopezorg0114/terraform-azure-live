@@ -39,7 +39,7 @@ jobs:
     permissions:
       contents: read
       id-token: write # OIDC sign-in to Azure
-    uses: Jlopezorg0114/github-reusable-workflows/.github/workflows/terragrunt-apply.yml@v2.0.0
+    uses: Jlopezorg0114/github-reusable-workflows/.github/workflows/terragrunt-apply.yml@v2.1.0
     with:
       environment: ${{ inputs.environment }}
       directory: ${{ inputs.directory }}
