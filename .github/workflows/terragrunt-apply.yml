@@ -11,12 +11,12 @@
 # Safety (in the shared workflow and the GitHub environments):
 #   - input checks before any Azure sign-in; prod only from main
 #   - prod waits for a required reviewer's approval before it starts
-#   - one apply per environment at a time; dependency order; AKS excluded
-#     (deploy_aks feature flag)
+#   - one apply per environment at a time; dependency order
+#   - AKS (and its AcrPull role) are EXCLUDED unless "deploy_aks" is ticked
 
 name: Terragrunt apply
 
-run-name: "apply ${{ inputs.environment }}/${{ inputs.directory }} from ${{ github.ref_name }}"
+run-name: "apply ${{ inputs.environment }}/${{ inputs.directory }}${{ inputs.deploy_aks && ' +AKS' || '' }} from ${{ github.ref_name }}"
 
 on:
   workflow_dispatch:
@@ -30,6 +30,10 @@ on:
         description: Folder inside the environment, e.g. resource-group or network/vnet ("." = whole environment)
         type: string
         default: "."
+      deploy_aks:
+        description: Include AKS and its AcrPull role (COSTS MONEY while it exists; presentation only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -39,10 +43,12 @@ jobs:
     permissions:
       contents: read
       id-token: write # OIDC sign-in to Azure
-    uses: Jlopezorg0114/github-reusable-workflows/.github/workflows/terragrunt-apply.yml@v2.1.0
+    uses: Jlopezorg0114/github-reusable-workflows/.github/workflows/terragrunt-apply.yml@v2.2.0
     with:
       environment: ${{ inputs.environment }}
       directory: ${{ inputs.directory }}
+      # Ticked: the deploy_aks feature flag opens the AKS safety lock.
+      feature-flags: ${{ inputs.deploy_aks && 'deploy_aks=true' || '' }}
     # Let the shared workflow read this repo's secrets, including the
     # environment secrets AZURE_CLIENT_ID / AZURE_TENANT_ID /
     # AZURE_SUBSCRIPTION_ID. Without this, a called workflow sees none.

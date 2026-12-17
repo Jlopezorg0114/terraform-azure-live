@@ -169,7 +169,7 @@ Then review the plan and the lock file change in a pull request.
 
 ## Destroying
 
-There is no destroy workflow yet. Until one is added, nothing is destroyed: plan and apply only create or update. A destroy workflow (reverse dependency order, prod behind approval) is planned for when environments need to be torn down. The state storage in `rg-tfstate` is kept until the very end of the project (see `bootstrap/README.md`).
+Resources are deleted only by the **Terragrunt destroy** workflow (`.github/workflows/terragrunt-destroy.yml`): same input checks as apply, plus a typed confirmation (`destroy dev/acr`, or `destroy dev` for the whole environment), in reverse dependency order; prod needs `main` and an approval. AKS and its AcrPull role are only included when **deploy_aks** is ticked. Steps for removing AKS after the presentation: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#running-it-cost-control). The state storage in `rg-tfstate` is kept until the very end of the project (see `bootstrap/README.md`).
 
 ## Platform components
 
@@ -212,7 +212,7 @@ There are two separate, manually started workflows:
 | **Terragrunt apply** (`terragrunt-apply.yml`) | Makes the changes. Run the plan first and read it. |
 
 Each is a short file that only collects the choices and calls the shared,
-versioned workflow in `github-reusable-workflows` (`@v2.1.0`).
+versioned workflow in `github-reusable-workflows` (`@v2.2.0`).
 
 Actions tab -> pick the workflow -> **Run workflow**:
 
@@ -243,6 +243,11 @@ excluded from apply (`deploy_aks` feature flag).
 
 Sign-in: OIDC with federated credentials (`bootstrap/oidc-setup.sh`), one
 Azure identity per environment, no client secret anywhere.
+
+## Architecture (Section 7)
+
+Every resource, why it exists, how the resources talk to each other, the
+build order and the cost controls: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Governance (Section 6)
 

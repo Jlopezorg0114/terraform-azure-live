@@ -1,0 +1,61 @@
+# Terragrunt DESTROY: deletes resources from Azure, to save money when they
+# aren't needed (e.g. AKS right after the presentation). Rebuild them later
+# with "Terragrunt apply". The Terraform state storage is never touched.
+#
+# Run it: Actions tab > "Terragrunt destroy" > Run workflow, and choose
+#   Use workflow from  the branch (main only for prod)
+#   Environment        dev or prod
+#   Directory          what to delete, e.g. aks, acr, or "." (whole environment)
+#   deploy_aks         tick to include AKS and its AcrPull role
+#   Confirm            type exactly: destroy <environment>/<directory>
+#                      e.g. "destroy dev/aks", or "destroy dev" for "."
+# Or: gh workflow run terragrunt-destroy.yml --ref main -f environment=dev -f directory=acr -f confirm="destroy dev/acr"
+#
+# Safety (in the shared workflow and the GitHub environments):
+#   - input checks + the typed confirmation, before any Azure sign-in
+#   - prod only from main, and waits for a required reviewer's approval
+#   - never runs at the same time as an apply on the same environment
+#   - reverse dependency order: what depends on a resource goes first
+
+name: Terragrunt destroy
+
+run-name: "destroy ${{ inputs.environment }}/${{ inputs.directory }}${{ inputs.deploy_aks && ' +AKS' || '' }} from ${{ github.ref_name }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment
+        type: choice
+        options: [dev, prod]
+        default: dev
+      directory:
+        description: Folder inside the environment to delete, e.g. aks or acr ("." = whole environment)
+        type: string
+        required: true
+      deploy_aks:
+        description: Include AKS and its AcrPull role (needed to delete them)
+        type: boolean
+        default: false
+      confirm:
+        description: Type exactly "destroy <environment>/<directory>", e.g. destroy dev/aks (for "." just "destroy dev")
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  destroy:
+    permissions:
+      contents: read
+      id-token: write # OIDC sign-in to Azure
+    uses: Jlopezorg0114/github-reusable-workflows/.github/workflows/terragrunt-destroy.yml@v2.2.0
+    with:
+      environment: ${{ inputs.environment }}
+      directory: ${{ inputs.directory }}
+      confirm: ${{ inputs.confirm }}
+      # Ticked: the deploy_aks feature flag opens the AKS safety lock.
+      feature-flags: ${{ inputs.deploy_aks && 'deploy_aks=true' || '' }}
+    # Let the shared workflow read the environment secrets (Azure IDs).
+    secrets: inherit
