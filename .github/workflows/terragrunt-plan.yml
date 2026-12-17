@@ -9,6 +9,9 @@
 #
 # All the work (input checks, OIDC sign-in, terragrunt run --all plan) is in
 # the shared, versioned workflow in github-reusable-workflows.
+#
+# AKS is always INCLUDED in plans: a plan creates nothing and costs nothing.
+# Only apply/destroy need the "deploy_aks" box ticked.
 
 name: Terragrunt plan
 
@@ -35,7 +38,7 @@ jobs:
     permissions:
       contents: read
       id-token: write # OIDC sign-in to Azure
-    uses: Jlopezorg0114/github-reusable-workflows/.github/workflows/terragrunt-plan.yml@v2.1.0
+    uses: Jlopezorg0114/github-reusable-workflows/.github/workflows/terragrunt-plan.yml@v2.2.0
     with:
       environment: ${{ inputs.environment }}
       directory: ${{ inputs.directory }}
