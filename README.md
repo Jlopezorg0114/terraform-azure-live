@@ -169,7 +169,7 @@ Then review the plan and the lock file change in a pull request.
 
 ## Destroying
 
-Environments are destroyed through the GitHub Actions workflow (Section 5), in reverse dependency order, when they aren't being used. The state storage in `rg-tfstate` is kept until the very end of the project (see `bootstrap/README.md`).
+There is no destroy workflow yet. Until one is added, nothing is destroyed: plan and apply only create or update. A destroy workflow (reverse dependency order, prod behind approval) is planned for when environments need to be torn down. The state storage in `rg-tfstate` is kept until the very end of the project (see `bootstrap/README.md`).
 
 ## Platform components
 
