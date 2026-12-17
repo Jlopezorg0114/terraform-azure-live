@@ -212,7 +212,7 @@ There are two separate, manually started workflows:
 | **Terragrunt apply** (`terragrunt-apply.yml`) | Makes the changes. Run the plan first and read it. |
 
 Each is a short file that only collects the choices and calls the shared,
-versioned workflow in `github-reusable-workflows` (`@v2.0.0`).
+versioned workflow in `github-reusable-workflows` (`@v2.1.0`).
 
 Actions tab -> pick the workflow -> **Run workflow**:
 
@@ -243,3 +243,13 @@ excluded from apply (`deploy_aks` feature flag).
 
 Sign-in: OIDC with federated credentials (`bootstrap/oidc-setup.sh`), one
 Azure identity per environment, no client secret anywhere.
+
+## Governance (Section 6)
+
+`main` is protected: changes only through pull requests, with 1 code-owner
+approval and a green **CI** check (`terragrunt hcl fmt --check` +
+`terragrunt hcl validate`, no Azure sign-in). Force pushes and deleting
+`main` are blocked, for admins too. Production runs only from `main`, after
+manual approval. Details, the step-by-step workflow and the GitHub Free plan
+limits: [docs/GOVERNANCE.md](docs/GOVERNANCE.md).
+

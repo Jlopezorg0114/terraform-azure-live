@@ -1,0 +1,32 @@
+# -----------------------------------------------------------------------------
+# CI: runs on every pull request to main (and on main after each merge).
+#
+# Calls the shared terragrunt-validate workflow: format check + HCL validation
+# of every unit in dev/ and prod/. It does NOT sign in to Azure, so it is safe
+# for any pull request, including ones from forks.
+#
+# Its check "Terragrunt / Format and validate" is REQUIRED by the main branch
+# ruleset (see docs/GOVERNANCE.md): a pull request can't merge until it passes.
+# Renaming this job or the shared job changes the check name: update the
+# ruleset (bootstrap/github-governance.sh) at the same time.
+# -----------------------------------------------------------------------------
+
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  terragrunt:
+    name: Terragrunt
+    uses: Jlopezorg0114/github-reusable-workflows/.github/workflows/terragrunt-validate.yml@v2.1.0
