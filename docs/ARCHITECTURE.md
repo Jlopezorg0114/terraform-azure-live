@@ -9,7 +9,7 @@ together. **dev** and **prod** are the same code with different values
 |---|---|---|
 | VNet | `10.10.0.0/16` | `10.20.0.0/16` |
 | AKS nodes | 1 x Standard_D2als_v7 | 2 x Standard_D2als_v7 |
-| Deployed | yes, except ACR and AKS (cost) | code only |
+| Deployed | yes, including ACR and the app identity; AKS only for test windows (cost) | code only |
 
 Both are defined in code; only one runs at a time, and the expensive parts
 (AKS) only on presentation day, to keep costs down.
@@ -153,9 +153,10 @@ Every scope is as small as possible.
 | `aks-network-contributor-route-table` | AKS identity | Network Contributor | the route table only | We bring our own route table; AKS must be allowed to use it |
 | `aks-kubelet-acr-pull` | **kubelet** identity (nodes) | **AcrPull** | the registry only | Nodes download images; can't push or delete |
 
-The pipeline itself may only hand out these two roles: its "RBAC
-Administrator" permission has a condition limiting it to Network
-Contributor and AcrPull (`bootstrap/oidc-setup.sh`).
+The pipeline itself may only hand out the roles this repo assigns: its
+"RBAC Administrator" permission has a condition limiting it to Network
+Contributor, AcrPull, AcrPush, AKS Cluster User Role and AKS RBAC Writer
+(`bootstrap/oidc-setup.sh`). It can never assign Owner, or give itself more.
 
 ### App pipeline identity `id-lopez-<env>-eus2-github-app` (Section 9)
 - **What:** a managed identity with a **federated credential**: GitHub
@@ -247,14 +248,20 @@ Contributor and AcrPull (`bootstrap/oidc-setup.sh`).
 | See what would change (free) | **Terragrunt plan**, dev, `.` |
 | Deploy the free parts | **Terragrunt apply**, dev, `.` (AKS excluded) |
 | Deploy the registry | **Terragrunt apply**, dev, `acr` |
-| Presentation: deploy AKS + AcrPull | **Terragrunt apply**, dev, `.`, tick **deploy_aks** |
-| After the presentation: remove AKS | **Terragrunt destroy**, twice (below) |
+| Test window / presentation: deploy AKS + its 3 roles | **Terragrunt apply**, dev, `.`, tick **deploy_aks** |
+| Afterwards: remove AKS | **Terragrunt destroy**, 4 runs (below) |
 
-Removing only AKS (keep the network, identity and registry): run
-**Terragrunt destroy** twice, ticking **deploy_aks** both times:
+Removing only AKS (keep the network, identities and registry): run
+**Terragrunt destroy** 4 times, in this order, ticking **deploy_aks** every
+time. The 3 role assignments are granted *on* the cluster (or to its node
+identity), so they go first and the cluster goes last:
 
-1. directory `role-assignments/aks-kubelet-acr-pull`, confirm `destroy dev/role-assignments/aks-kubelet-acr-pull`
-2. directory `aks`, confirm `destroy dev/aks`
+1. directory `role-assignments/github-app-aks-writer`, confirm `destroy dev/role-assignments/github-app-aks-writer`
+2. directory `role-assignments/github-app-aks-user`, confirm `destroy dev/role-assignments/github-app-aks-user`
+3. directory `role-assignments/aks-kubelet-acr-pull`, confirm `destroy dev/role-assignments/aks-kubelet-acr-pull`
+4. directory `aks`, confirm `destroy dev/aks`
+
+Check afterwards: `az aks list -o table` shows no cluster.
 
 Removing the whole environment: **Terragrunt destroy**, directory `.`,
 confirm `destroy dev`, tick **deploy_aks** if AKS exists. The state storage
