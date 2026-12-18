@@ -83,4 +83,10 @@ inputs = {
   identity_id         = dependency.identity.outputs.id
   node_vm_size        = local.env.aks.node_vm_size
   node_count          = local.env.aks.node_count
+  os_disk_size_gb     = local.env.aks.os_disk_size_gb
+  os_disk_type        = "Managed"
+
+  # The default pool is SYSTEM-ONLY (taint CriticalAddonsOnly=true:NoSchedule):
+  # apps run on the user pools in aks-node-pools/ (kubernetes-node-pool.hcl).
+  only_critical_addons_enabled = true
 }

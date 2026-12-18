@@ -41,9 +41,27 @@ locals {
     # MAJOR.MINOR; Azure fills in the newest patch. 1.36 is eastus2's default.
     kubernetes_version = "1.36"
 
-    # 2 vCPU / 4 GiB, ~$59/month per node. Chosen because this subscription
-    # has 0 quota for the cheaper B-series v2, and 10 vCPUs for this family.
-    node_vm_size = "Standard_D2als_v7"
-    node_count   = 1
+    # SYSTEM pool (Kubernetes' own pods only). Low-cost presentation spec:
+    # Arm64, 2 vCPU / 4 GiB, ~$0.087/hour. The spec named Standard_D2pls_v5,
+    # but that size is not offered to this subscription (quota 0); v7 is the
+    # same shape and the subscription has 10 vCPUs for it.
+    node_vm_size    = "Standard_D2pls_v7"
+    node_count      = 1
+    os_disk_size_gb = 30
+
+    # USER pools for the apps; the key is the pool name (= the folder name in
+    # aks-node-pools/). Spot: ~80% cheaper, but Azure can evict the node at
+    # any time (then the pool stays at 0 nodes until scaled back up).
+    # Spot uses the region's Low-priority vCPU quota (3 here).
+    node_pools = {
+      apppool = {
+        vm_size         = "Standard_D2pls_v7" # Arm64: images must be linux/arm64
+        node_count      = 1
+        os_disk_size_gb = 30
+        priority        = "Spot"
+        eviction_policy = "Delete" # An evicted node is deleted, nothing left to pay for
+        spot_max_price  = -1       # Never more than the on-demand price
+      }
+    }
   }
 }

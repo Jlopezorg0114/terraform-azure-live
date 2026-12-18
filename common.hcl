@@ -26,7 +26,7 @@ locals {
   app_repo_oidc_subject_prefix = "repo:Jlopezorg0114@366863709/python-demo-app@1489564400"
 
   module_source  = "git::https://github.com/jlopezorg0114/terraform-azure-modules.git"
-  module_version = "v0.0.2"
+  module_version = "v0.1.0"
 
   # Terraform state storage, created once by bootstrap/bootstrap-state.sh.
   state_resource_group  = "rg-tfstate"

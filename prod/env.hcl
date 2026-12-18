@@ -40,9 +40,20 @@ locals {
     # MAJOR.MINOR; Azure fills in the newest patch. 1.36 is eastus2's default.
     kubernetes_version = "1.36"
 
-    # 2 vCPU / 4 GiB, ~$59/month per node. Chosen because this subscription
-    # has 0 quota for the cheaper B-series v2, and 10 vCPUs for this family.
-    node_vm_size = "Standard_D2als_v7"
-    node_count   = 2
+    # SYSTEM pool (Kubernetes' own pods only). Arm64, 2 vCPU / 4 GiB.
+    node_vm_size    = "Standard_D2pls_v7"
+    node_count      = 1
+    os_disk_size_gb = 30
+
+    # USER pool for the apps. Prod uses Regular (never evicted) VMs and 2
+    # nodes, so the app survives one node going away. Not deployed yet.
+    node_pools = {
+      apppool = {
+        vm_size         = "Standard_D2pls_v7" # Arm64: images must be linux/arm64
+        node_count      = 2
+        os_disk_size_gb = 30
+        priority        = "Regular"
+      }
+    }
   }
 }
