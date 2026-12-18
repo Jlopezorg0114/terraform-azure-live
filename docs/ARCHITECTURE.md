@@ -238,10 +238,10 @@ Contributor, AcrPull, AcrPush, AKS Cluster User Role and AKS RBAC Writer
 - **Why v7, not v5:** the spec named `Standard_D2pls_v5`, but that size is
   not offered to this subscription (quota 0). v7 is the same shape.
 - **Spot risk:** Azure can evict the Spot node at any time. With Delete and
-  no autoscaler the pool then stays at **0 nodes** and the app is down until
-  `az aks nodepool scale -g rg-lopez-dev-eus2 --cluster-name aks-lopez-dev-eus2 -n apppool --node-count 1`
-  (run through the pipeline: re-run **Terragrunt apply** for
-  `aks-node-pools/apppool` with **deploy_aks** ticked).
+  no autoscaler the pool then stays at **0 nodes** and the app is down. The
+  fix goes through the pipeline: re-run **Terragrunt apply** for
+  `aks-node-pools/apppool` with **deploy_aks** ticked; Terraform sees
+  0 nodes instead of 1 and adds one back.
 - **Depends on:** the cluster and the AKS subnet. Gated by **deploy_aks**
   like the cluster.
 
