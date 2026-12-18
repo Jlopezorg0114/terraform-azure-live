@@ -97,7 +97,8 @@ printf '%s\n' \
   "  Entra ID   app registrations + service principals: gh-terraform-azure-live-dev / -prod" \
   "             each with ONE federated credential (its GitHub environment), NO secret" \
   "  Azure      per identity: Contributor (subscription)," \
-  "             RBAC Administrator limited to Network Contributor + AcrPull (subscription)," \
+  "             RBAC Administrator limited to Network Contributor, AcrPull, AcrPush,
+             AKS Cluster User Role, AKS RBAC Writer (subscription)," \
   "             Storage Blob Data Contributor on its own state container" \
   "  GitHub     environments dev (any branch) and prod (main only + approval by $PROD_REVIEWER)," \
   "             each with secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID" \
