@@ -73,6 +73,8 @@ flowchart LR
   RA1 --> AKS
   IDN --> AKS
   AKS --> RA2[role-assignments/aks-kubelet-acr-pull]
+  AKS --> POOL[aks-node-pools/apppool]
+  SUB --> POOL
   ACR --> RA2
 ```
 
@@ -220,6 +222,29 @@ Contributor, AcrPull, AcrPush, AKS Cluster User Role and AKS RBAC Writer
   **deploy_aks** box is ticked; applying it any other way fails with
   "BLOCKED".
 
+### AKS node pools: `system` + `aks-node-pools/apppool`
+- **What:** two groups of VMs, both `Standard_D2pls_v7` (Arm64, 2 vCPU /
+  4 GiB), 1 node each, 30 GB Managed OS disk, no autoscaler.
+  - `system` (the cluster's default pool) is **system-only**: the taint
+    `CriticalAddonsOnly=true:NoSchedule` keeps app pods off it, so it only
+    runs Kubernetes' own pods (DNS, metrics, network).
+  - `apppool` (a **User** pool) runs the app. In dev it's **Spot**: about
+    80% cheaper, eviction policy **Delete**, max price **-1** (never more
+    than the on-demand price). Every Spot node has the taint
+    `kubernetes.azure.com/scalesetpriority=spot:NoSchedule`, so the app's
+    Deployment carries the matching **toleration**. Prod uses Regular × 2.
+- **Why Arm64:** the low-cost spec. Images must be built for
+  `linux/arm64` (the app pipeline builds on a native Arm runner).
+- **Why v7, not v5:** the spec named `Standard_D2pls_v5`, but that size is
+  not offered to this subscription (quota 0). v7 is the same shape.
+- **Spot risk:** Azure can evict the Spot node at any time. With Delete and
+  no autoscaler the pool then stays at **0 nodes** and the app is down until
+  `az aks nodepool scale -g rg-lopez-dev-eus2 --cluster-name aks-lopez-dev-eus2 -n apppool --node-count 1`
+  (run through the pipeline: re-run **Terragrunt apply** for
+  `aks-node-pools/apppool` with **deploy_aks** ticked).
+- **Depends on:** the cluster and the AKS subnet. Gated by **deploy_aks**
+  like the cluster.
+
 ## How the pieces talk to each other
 
 1. **A user opens the app:** Internet -> AKS load balancer public IP ->
@@ -248,20 +273,23 @@ Contributor, AcrPull, AcrPush, AKS Cluster User Role and AKS RBAC Writer
 | See what would change (free) | **Terragrunt plan**, dev, `.` |
 | Deploy the free parts | **Terragrunt apply**, dev, `.` (AKS excluded) |
 | Deploy the registry | **Terragrunt apply**, dev, `acr` |
-| Test window / presentation: deploy AKS + its 3 roles | **Terragrunt apply**, dev, `.`, tick **deploy_aks** |
-| Afterwards: remove AKS | **Terragrunt destroy**, 4 runs (below) |
+| Test window / presentation: deploy AKS + its app pool + its 3 roles | **Terragrunt apply**, dev, `.`, tick **deploy_aks** |
+| Afterwards: remove AKS | **Terragrunt destroy**, 5 runs (below) |
 
 Removing only AKS (keep the network, identities and registry): run
-**Terragrunt destroy** 4 times, in this order, ticking **deploy_aks** every
+**Terragrunt destroy** 5 times, in this order, ticking **deploy_aks** every
 time. The 3 role assignments are granted *on* the cluster (or to its node
-identity), so they go first and the cluster goes last:
+identity) and the app pool lives *inside* it, so they go first and the
+cluster goes last:
 
 1. directory `role-assignments/github-app-aks-writer`, confirm `destroy dev/role-assignments/github-app-aks-writer`
 2. directory `role-assignments/github-app-aks-user`, confirm `destroy dev/role-assignments/github-app-aks-user`
-3. directory `role-assignments/aks-kubelet-acr-pull`, confirm `destroy dev/role-assignments/aks-kubelet-acr-pull`
-4. directory `aks`, confirm `destroy dev/aks`
+3. directory `aks-node-pools/apppool`, confirm `destroy dev/aks-node-pools/apppool`
+4. directory `role-assignments/aks-kubelet-acr-pull`, confirm `destroy dev/role-assignments/aks-kubelet-acr-pull`
+5. directory `aks`, confirm `destroy dev/aks`
 
-Check afterwards: `az aks list -o table` shows no cluster.
+Check afterwards: `az aks list -o table` shows no cluster, and
+`az group list -o table` shows no `MC_...` node resource group.
 
 Removing the whole environment: **Terragrunt destroy**, directory `.`,
 confirm `destroy dev`, tick **deploy_aks** if AKS exists. The state storage
