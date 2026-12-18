@@ -157,6 +157,28 @@ The pipeline itself may only hand out these two roles: its "RBAC
 Administrator" permission has a condition limiting it to Network
 Contributor and AcrPull (`bootstrap/oidc-setup.sh`).
 
+### App pipeline identity `id-lopez-<env>-eus2-github-app` (Section 9)
+- **What:** a managed identity with a **federated credential**: GitHub
+  Actions jobs of `python-demo-app`, running in the GitHub environment of the
+  same name (`dev` / `prod`), sign in as it with OIDC. No secret.
+- **Exact trust:** subject
+  `repo:Jlopezorg0114@366863709/python-demo-app@1489564400:environment:<env>`
+  (immutable IDs; see `common.hcl`).
+- **Roles (smallest scopes):**
+
+| Assignment | Role | Where | Why |
+|---|---|---|---|
+| `github-app-acr-push` | AcrPush | this environment's registry | push the built, scanned image |
+| `github-app-aks-user` | AKS Cluster User Role | the cluster | get its connection details |
+| `github-app-aks-writer` | AKS RBAC Writer | namespace **`default`** only | create/update the app's Deployment, Service, ConfigMap |
+| `github-app-acr-pull-dev` (prod only) | AcrPull | the **dev** registry | read the tested image to promote it to prod, by digest |
+
+- **Why `default`:** no built-in AKS role below Cluster Admin may create
+  namespaces, so the app uses the namespace every cluster has, and the
+  pipeline gets write access to that namespace only.
+- **Created by** this repo's pipeline like everything else; the AKS roles are
+  gated with AKS (`deploy_aks`).
+
 ### Container registry (ACR) `acrlopez<env>eus2`
 - **What:** a private Docker image store. Basic tier, about $5/month.
 - **Why:** the app's images are built and scanned in GitHub Actions, pushed

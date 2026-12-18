@@ -48,6 +48,57 @@ locals {
       requires_aks     = true
       description      = "AKS nodes pull images from the environment's registry."
     }
+
+    # --- The app pipeline's identity (python-demo-app, Section 9) ----------
+    # Push images to this environment's registry (push includes pull).
+    "github-app-acr-push" = {
+      role             = "AcrPush"
+      scope_unit       = "acr"
+      scope_output     = "id"
+      principal_unit   = "identities/github-app"
+      principal_output = "principal_id"
+      requires_aks     = false
+      description      = "The app pipeline pushes images to the environment's registry."
+    }
+    # PROD ONLY: read images from the DEV registry, to promote one to prod
+    # by digest without rebuilding. Read-only (pull), nothing else in dev.
+    "github-app-acr-pull-dev" = {
+      role = "AcrPull"
+      # Built from the naming convention instead of reading dev's state: the
+      # prod pipeline may only read prod's state (environment isolation).
+      # The dev registry must exist before this is applied.
+      scope_id         = "/subscriptions/${get_env("ARM_SUBSCRIPTION_ID")}/resourceGroups/rg-${local.common.project}-dev-${local.common.region_short}/providers/Microsoft.ContainerRegistry/registries/acr${local.common.project}dev${local.common.region_short}"
+      scope_unit       = null
+      scope_output     = null
+      principal_unit   = "identities/github-app"
+      principal_output = "principal_id"
+      requires_aks     = false
+      description      = "The prod app pipeline reads the tested image from the dev registry, to promote it."
+    }
+    # Get the cluster's connection details (kubeconfig). Grants no rights
+    # inside Kubernetes by itself.
+    "github-app-aks-user" = {
+      role             = "Azure Kubernetes Service Cluster User Role"
+      scope_unit       = "aks"
+      scope_output     = "id"
+      principal_unit   = "identities/github-app"
+      principal_output = "principal_id"
+      requires_aks     = true
+      description      = "The app pipeline gets the cluster's connection details."
+    }
+    # Create/update Deployments, Services, ConfigMaps... in the "default"
+    # namespace ONLY. (No built-in AKS role below Cluster Admin may create
+    # namespaces, so the app uses the namespace every cluster has.)
+    "github-app-aks-writer" = {
+      role             = "Azure Kubernetes Service RBAC Writer"
+      scope_unit       = "aks"
+      scope_output     = "id"
+      scope_suffix     = "/namespaces/default"
+      principal_unit   = "identities/github-app"
+      principal_output = "principal_id"
+      requires_aks     = true
+      description      = "The app pipeline deploys to the default namespace only."
+    }
   }
 
   a = local.assignments[basename(get_terragrunt_dir())]
@@ -69,8 +120,11 @@ exclude {
   exclude_dependencies = false
 }
 
+# WHERE: read from another unit's outputs, unless the entry gives a fixed
+# scope_id (then this dependency is switched off).
 dependency "scope" {
-  config_path = "${local.env_dir}/${local.a.scope_unit}"
+  enabled     = try(local.a.scope_id, null) == null
+  config_path = "${local.env_dir}/${coalesce(local.a.scope_unit, "unused")}"
 
   mock_outputs = {
     id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-mock/providers/Microsoft.Mock/mocks/mock"
@@ -89,7 +143,7 @@ dependency "principal" {
 }
 
 inputs = {
-  scope                = dependency.scope.outputs[local.a.scope_output]
+  scope                = try(local.a.scope_id, null) != null ? local.a.scope_id : "${dependency.scope.outputs[local.a.scope_output]}${try(local.a.scope_suffix, "")}"
   role_definition_name = local.a.role
   principal_id         = dependency.principal.outputs[local.a.principal_output]
   principal_type       = "ServicePrincipal" # Managed identities are service principals

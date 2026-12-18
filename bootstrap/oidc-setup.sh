@@ -21,8 +21,10 @@
 #   - Contributor on the subscription (create resource groups and resources;
 #     Contributor CANNOT give out permissions or remove the state lock)
 #   - Role Based Access Control Administrator on the subscription, WITH A
-#     CONDITION: it may only assign/remove "Network Contributor" and
-#     "AcrPull" (the two roles our code assigns). Never Owner, never itself.
+#     CONDITION: it may only assign/remove the roles our code assigns:
+#     "Network Contributor" and "AcrPull" (AKS), and for the app pipeline
+#     (Section 9) "AcrPush", "Azure Kubernetes Service Cluster User Role"
+#     and "Azure Kubernetes Service RBAC Writer". Never Owner, never itself.
 #   - Storage Blob Data Contributor on ITS OWN state container only
 #     (dev -> tfstate-dev, prod -> tfstate-prod)
 #
@@ -50,6 +52,9 @@ STATE_STORAGE_ACCOUNT="stlopeztfstate001"
 # Built-in role IDs (the same in every Azure tenant).
 ROLE_NETWORK_CONTRIBUTOR="4d97b98b-1d4f-4787-a291-c67834d212e7"
 ROLE_ACR_PULL="7f951dda-4ed3-4680-a7ca-43fe172d538d"
+ROLE_ACR_PUSH="8311e382-0749-4cb8-b61a-304f252e45ec"
+ROLE_AKS_CLUSTER_USER="4abbcc35-e782-43d8-92c5-2d3f1bd2253f"
+ROLE_AKS_RBAC_WRITER="a7ffa36f-339b-4b5c-8bdf-e2c188b2c0eb"
 
 step() { printf '\n==> %s\n' "$1"; }
 
@@ -77,6 +82,7 @@ SUBSCRIPTION_ID=$(az account show --query id -o tsv)
 TENANT_ID=$(az account show --query tenantId -o tsv)
 SUB_SCOPE="/subscriptions/$SUBSCRIPTION_ID"
 STATE_ACCOUNT_ID=$(az storage account show -g "$STATE_RESOURCE_GROUP" -n "$STATE_STORAGE_ACCOUNT" --query id -o tsv)
+command -v jq >/dev/null || { echo "ERROR: jq is needed (it ships with macOS 15+; or: brew install jq)." >&2; exit 1; }
 gh api "repos/$GITHUB_REPO" --jq .full_name >/dev/null
 REVIEWER_ID=$(gh api "users/$PROD_REVIEWER" --jq .id)
 # The exact subject prefix GitHub puts in this repo's OIDC tokens.
@@ -103,17 +109,30 @@ if [[ "$answer" != "yes" ]]; then
 fi
 
 # The condition for RBAC Administrator: writes and deletes of role
-# assignments are allowed ONLY for the two listed role IDs.
-ALLOWED="{$ROLE_NETWORK_CONTRIBUTOR, $ROLE_ACR_PULL}"
+# assignments are allowed ONLY for the listed role IDs.
+# Scratch file for "az role assignment update" (removed on exit).
+TMP_ASSIGNMENT=$(mktemp)
+trap 'rm -f "$TMP_ASSIGNMENT"' EXIT
+
+ALLOWED="{$ROLE_NETWORK_CONTRIBUTOR, $ROLE_ACR_PULL, $ROLE_ACR_PUSH, $ROLE_AKS_CLUSTER_USER, $ROLE_AKS_RBAC_WRITER}"
 CONDITION="((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals $ALLOWED)) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals $ALLOWED))"
 
-# Create a role assignment unless the same one already exists.
+# Create a role assignment unless the same one already exists. If it exists
+# with a DIFFERENT condition (e.g. the allowed-roles list grew), update it.
 assign() {  # assign <principal-object-id> <role> <scope> [condition]
   local oid=$1 role=$2 scope=$3 condition=${4:-}
   local existing
-  existing=$(az role assignment list --assignee "$oid" --role "$role" --scope "$scope" --query "length(@)" -o tsv)
-  if [[ "$existing" != "0" ]]; then
-    echo "   = $role (already assigned)"
+  existing=$(az role assignment list --assignee "$oid" --role "$role" --scope "$scope" -o json)
+  if [[ "$(jq length <<<"$existing")" != "0" ]]; then
+    local current
+    current=$(jq -r '.[0].condition // ""' <<<"$existing")
+    if [[ "$current" == "$condition" ]]; then
+      echo "   = $role (already assigned)"
+    else
+      jq -c --arg c "$condition" '.[0] | .condition = $c | .conditionVersion = "2.0"' <<<"$existing" > "$TMP_ASSIGNMENT"
+      retry az role assignment update --role-assignment "$TMP_ASSIGNMENT" --output none
+      echo "   ~ $role (condition updated: allowed roles changed)"
+    fi
     return
   fi
   local args=(--assignee-object-id "$oid" --assignee-principal-type ServicePrincipal --role "$role" --scope "$scope" --output none)
