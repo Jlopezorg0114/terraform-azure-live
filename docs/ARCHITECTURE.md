@@ -9,7 +9,7 @@ together. **dev** and **prod** are the same code with different values
 |---|---|---|
 | VNet | `10.10.0.0/16` | `10.20.0.0/16` |
 | AKS nodes | 1 x Standard_D2als_v7 | 2 x Standard_D2als_v7 |
-| Deployed | yes, except ACR and AKS (cost) | code only |
+| Deployed | yes, including ACR and the app identity; AKS only for test windows (cost) | code only |
 
 Both are defined in code; only one runs at a time, and the expensive parts
 (AKS) only on presentation day, to keep costs down.
@@ -73,6 +73,8 @@ flowchart LR
   RA1 --> AKS
   IDN --> AKS
   AKS --> RA2[role-assignments/aks-kubelet-acr-pull]
+  AKS --> POOL[aks-node-pools/apppool]
+  SUB --> POOL
   ACR --> RA2
 ```
 
@@ -153,9 +155,10 @@ Every scope is as small as possible.
 | `aks-network-contributor-route-table` | AKS identity | Network Contributor | the route table only | We bring our own route table; AKS must be allowed to use it |
 | `aks-kubelet-acr-pull` | **kubelet** identity (nodes) | **AcrPull** | the registry only | Nodes download images; can't push or delete |
 
-The pipeline itself may only hand out these two roles: its "RBAC
-Administrator" permission has a condition limiting it to Network
-Contributor and AcrPull (`bootstrap/oidc-setup.sh`).
+The pipeline itself may only hand out the roles this repo assigns: its
+"RBAC Administrator" permission has a condition limiting it to Network
+Contributor, AcrPull, AcrPush, AKS Cluster User Role and AKS RBAC Writer
+(`bootstrap/oidc-setup.sh`). It can never assign Owner, or give itself more.
 
 ### App pipeline identity `id-lopez-<env>-eus2-github-app` (Section 9)
 - **What:** a managed identity with a **federated credential**: GitHub
@@ -219,6 +222,26 @@ Contributor and AcrPull (`bootstrap/oidc-setup.sh`).
   **deploy_aks** box is ticked; applying it any other way fails with
   "BLOCKED".
 
+### AKS node pools: `system` + `aks-node-pools/apppool`
+- **What:** two groups of VMs, both `Standard_D2pls_v7` (Arm64, 2 vCPU /
+  4 GiB), 30 GB Managed OS disk, no autoscaler, Regular (not Spot).
+  - `system` (the cluster's default pool, 1 node) is **system-only**: the
+    taint `CriticalAddonsOnly=true:NoSchedule` keeps app pods off it, so it
+    only runs Kubernetes' own pods (DNS, metrics, network).
+  - `apppool` (a **User** pool) runs the app: 1 node in dev, 2 in prod.
+- **Why Arm64:** the low-cost spec. Images must be built for
+  `linux/arm64` (the app pipeline builds on a native Arm runner), and the
+  app's Deployment has `nodeSelector: kubernetes.io/arch: arm64`.
+- **Why v7, not v5:** the spec named `Standard_D2pls_v5`, but that size is
+  not offered to this subscription (quota 0). v7 is the same shape.
+- **Why not Spot:** Spot is about 80% cheaper, but Azure can evict the node
+  at any time, which could take the app down during the presentation.
+  Regular costs about $1.70 a day more and is never evicted. (The
+  `kubernetes-node-pool` module supports Spot; it's one setting in
+  `env.hcl`.)
+- **Depends on:** the cluster and the AKS subnet. Gated by **deploy_aks**
+  like the cluster.
+
 ## How the pieces talk to each other
 
 1. **A user opens the app:** Internet -> AKS load balancer public IP ->
@@ -247,14 +270,23 @@ Contributor and AcrPull (`bootstrap/oidc-setup.sh`).
 | See what would change (free) | **Terragrunt plan**, dev, `.` |
 | Deploy the free parts | **Terragrunt apply**, dev, `.` (AKS excluded) |
 | Deploy the registry | **Terragrunt apply**, dev, `acr` |
-| Presentation: deploy AKS + AcrPull | **Terragrunt apply**, dev, `.`, tick **deploy_aks** |
-| After the presentation: remove AKS | **Terragrunt destroy**, twice (below) |
+| Test window / presentation: deploy AKS + its app pool + its 3 roles | **Terragrunt apply**, dev, `.`, tick **deploy_aks** |
+| Afterwards: remove AKS | **Terragrunt destroy**, 5 runs (below) |
 
-Removing only AKS (keep the network, identity and registry): run
-**Terragrunt destroy** twice, ticking **deploy_aks** both times:
+Removing only AKS (keep the network, identities and registry): run
+**Terragrunt destroy** 5 times, in this order, ticking **deploy_aks** every
+time. The 3 role assignments are granted *on* the cluster (or to its node
+identity) and the app pool lives *inside* it, so they go first and the
+cluster goes last:
 
-1. directory `role-assignments/aks-kubelet-acr-pull`, confirm `destroy dev/role-assignments/aks-kubelet-acr-pull`
-2. directory `aks`, confirm `destroy dev/aks`
+1. directory `role-assignments/github-app-aks-writer`, confirm `destroy dev/role-assignments/github-app-aks-writer`
+2. directory `role-assignments/github-app-aks-user`, confirm `destroy dev/role-assignments/github-app-aks-user`
+3. directory `aks-node-pools/apppool`, confirm `destroy dev/aks-node-pools/apppool`
+4. directory `role-assignments/aks-kubelet-acr-pull`, confirm `destroy dev/role-assignments/aks-kubelet-acr-pull`
+5. directory `aks`, confirm `destroy dev/aks`
+
+Check afterwards: `az aks list -o table` shows no cluster, and
+`az group list -o table` shows no `MC_...` node resource group.
 
 Removing the whole environment: **Terragrunt destroy**, directory `.`,
 confirm `destroy dev`, tick **deploy_aks** if AKS exists. The state storage
