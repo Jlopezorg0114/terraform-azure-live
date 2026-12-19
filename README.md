@@ -35,7 +35,8 @@ terraform-azure-live/
 │   ├── acr/                  Container registry
 │   ├── role-assignments/{aks-network-contributor-subnet,
 │   │                     aks-network-contributor-route-table, aks-kubelet-acr-pull}/
-│   └── aks/                  Kubernetes cluster (PLAN ONLY until the presentation)
+│   ├── aks/                  Kubernetes cluster + its system-only node pool
+│   └── aks-node-pools/apppool/  The app's node pool
 ├── prod/                     Same layout as dev, with prod's values
 └── bootstrap/                One-time manual setup (see bootstrap/README.md)
     ├── bootstrap-state.sh
@@ -193,7 +194,7 @@ AKS waits (`dependencies` block) until its subnet's NSG and route table are atta
 
 ### AKS is not applied until the presentation
 
-`aks` and `role-assignments/aks-kubelet-acr-pull` define a `deploy_aks` feature flag (default `false`):
+`aks`, its app pool (`aks-node-pools/apppool`) and the role assignments that need it (`aks-kubelet-acr-pull`, `github-app-aks-user`, `github-app-aks-writer`) define a `deploy_aks` feature flag (default `false`):
 
 | Command | Flag off (default) | `--feature deploy_aks=true` |
 |---|---|---|
