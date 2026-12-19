@@ -50,17 +50,14 @@ locals {
     os_disk_size_gb = 30
 
     # USER pools for the apps; the key is the pool name (= the folder name in
-    # aks-node-pools/). Spot: ~80% cheaper, but Azure can evict the node at
-    # any time (then the pool stays at 0 nodes until scaled back up).
-    # Spot uses the region's Low-priority vCPU quota (3 here).
+    # aks-node-pools/). Regular (not Spot) on purpose: Azure never evicts it,
+    # so the app stays up for the presentation (~$0.087/hour).
     node_pools = {
       apppool = {
         vm_size         = "Standard_D2pls_v7" # Arm64: images must be linux/arm64
         node_count      = 1
         os_disk_size_gb = 30
-        priority        = "Spot"
-        eviction_policy = "Delete" # An evicted node is deleted, nothing left to pay for
-        spot_max_price  = -1       # Never more than the on-demand price
+        priority        = "Regular"
       }
     }
   }
