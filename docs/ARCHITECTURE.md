@@ -224,24 +224,21 @@ Contributor, AcrPull, AcrPush, AKS Cluster User Role and AKS RBAC Writer
 
 ### AKS node pools: `system` + `aks-node-pools/apppool`
 - **What:** two groups of VMs, both `Standard_D2pls_v7` (Arm64, 2 vCPU /
-  4 GiB), 1 node each, 30 GB Managed OS disk, no autoscaler.
-  - `system` (the cluster's default pool) is **system-only**: the taint
-    `CriticalAddonsOnly=true:NoSchedule` keeps app pods off it, so it only
-    runs Kubernetes' own pods (DNS, metrics, network).
-  - `apppool` (a **User** pool) runs the app. In dev it's **Spot**: about
-    80% cheaper, eviction policy **Delete**, max price **-1** (never more
-    than the on-demand price). Every Spot node has the taint
-    `kubernetes.azure.com/scalesetpriority=spot:NoSchedule`, so the app's
-    Deployment carries the matching **toleration**. Prod uses Regular × 2.
+  4 GiB), 30 GB Managed OS disk, no autoscaler, Regular (not Spot).
+  - `system` (the cluster's default pool, 1 node) is **system-only**: the
+    taint `CriticalAddonsOnly=true:NoSchedule` keeps app pods off it, so it
+    only runs Kubernetes' own pods (DNS, metrics, network).
+  - `apppool` (a **User** pool) runs the app: 1 node in dev, 2 in prod.
 - **Why Arm64:** the low-cost spec. Images must be built for
-  `linux/arm64` (the app pipeline builds on a native Arm runner).
+  `linux/arm64` (the app pipeline builds on a native Arm runner), and the
+  app's Deployment has `nodeSelector: kubernetes.io/arch: arm64`.
 - **Why v7, not v5:** the spec named `Standard_D2pls_v5`, but that size is
   not offered to this subscription (quota 0). v7 is the same shape.
-- **Spot risk:** Azure can evict the Spot node at any time. With Delete and
-  no autoscaler the pool then stays at **0 nodes** and the app is down. The
-  fix goes through the pipeline: re-run **Terragrunt apply** for
-  `aks-node-pools/apppool` with **deploy_aks** ticked; Terraform sees
-  0 nodes instead of 1 and adds one back.
+- **Why not Spot:** Spot is about 80% cheaper, but Azure can evict the node
+  at any time, which could take the app down during the presentation.
+  Regular costs about $1.70 a day more and is never evicted. (The
+  `kubernetes-node-pool` module supports Spot; it's one setting in
+  `env.hcl`.)
 - **Depends on:** the cluster and the AKS subnet. Gated by **deploy_aks**
   like the cluster.
 
