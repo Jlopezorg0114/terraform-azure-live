@@ -99,6 +99,23 @@ locals {
       requires_aks     = true
       description      = "The app pipeline deploys to the default namespace only."
     }
+
+    # --- A person: read-only look inside the cluster (kubectl get ...) -----
+    # Being Owner is not enough: this cluster uses Azure RBAC for Kubernetes,
+    # where looking at pods/nodes needs a Kubernetes role. Reader can see
+    # pods, services, nodes, logs; it can't change anything or read Secrets.
+    # WHO comes from the GitHub environment variable AKS_READER_PRINCIPAL_ID
+    # (passed in by the pipeline), so the person's ID is not in this public repo.
+    "user-aks-reader" = {
+      role           = "Azure Kubernetes Service RBAC Reader"
+      scope_unit     = "aks"
+      scope_output   = "id"
+      principal_unit = null
+      principal_env  = "AKS_READER_PRINCIPAL_ID"
+      principal_type = "User"
+      requires_aks   = true
+      description    = "A person views the cluster read-only (kubectl get)."
+    }
   }
 
   a = local.assignments[basename(get_terragrunt_dir())]
@@ -132,8 +149,11 @@ dependency "scope" {
   mock_outputs_allowed_terraform_commands = ["validate", "plan"]
 }
 
+# WHO: read from another unit's outputs, unless the entry names an
+# environment variable instead (then this dependency is switched off).
 dependency "principal" {
-  config_path = "${local.env_dir}/${local.a.principal_unit}"
+  enabled     = try(local.a.principal_env, null) == null
+  config_path = "${local.env_dir}/${coalesce(local.a.principal_unit, "unused")}"
 
   mock_outputs = {
     principal_id               = "00000000-0000-0000-0000-000000000000"
@@ -145,7 +165,7 @@ dependency "principal" {
 inputs = {
   scope                = try(local.a.scope_id, null) != null ? local.a.scope_id : "${dependency.scope.outputs[local.a.scope_output]}${try(local.a.scope_suffix, "")}"
   role_definition_name = local.a.role
-  principal_id         = dependency.principal.outputs[local.a.principal_output]
-  principal_type       = "ServicePrincipal" # Managed identities are service principals
+  principal_id         = try(local.a.principal_env, null) != null ? get_env(local.a.principal_env, "") : dependency.principal.outputs[local.a.principal_output]
+  principal_type       = try(local.a.principal_type, "ServicePrincipal") # Managed identities are service principals
   description          = local.a.description
 }
