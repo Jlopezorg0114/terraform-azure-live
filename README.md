@@ -194,7 +194,7 @@ AKS waits (`dependencies` block) until its subnet's NSG and route table are atta
 
 ### AKS is not applied until the presentation
 
-`aks`, its app pool (`aks-node-pools/apppool`) and the role assignments that need it (`aks-kubelet-acr-pull`, `github-app-aks-user`, `github-app-aks-writer`) define a `deploy_aks` feature flag (default `false`):
+`aks`, its app pool (`aks-node-pools/apppool`) and the role assignments that need it (`aks-kubelet-acr-pull`, `github-app-aks-user`, `github-app-aks-writer`, `user-aks-reader`) define a `deploy_aks` feature flag (default `false`):
 
 | Command | Flag off (default) | `--feature deploy_aks=true` |
 |---|---|---|

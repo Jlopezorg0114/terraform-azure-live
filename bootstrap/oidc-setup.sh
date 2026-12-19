@@ -23,8 +23,9 @@
 #   - Role Based Access Control Administrator on the subscription, WITH A
 #     CONDITION: it may only assign/remove the roles our code assigns:
 #     "Network Contributor" and "AcrPull" (AKS), and for the app pipeline
-#     (Section 9) "AcrPush", "Azure Kubernetes Service Cluster User Role"
-#     and "Azure Kubernetes Service RBAC Writer". Never Owner, never itself.
+#     (Section 9) "AcrPush", "Azure Kubernetes Service Cluster User Role",
+#     "Azure Kubernetes Service RBAC Writer" and "Azure Kubernetes Service RBAC
+#     Reader" (a person's read-only kubectl access). Never Owner, never itself.
 #   - Storage Blob Data Contributor on ITS OWN state container only
 #     (dev -> tfstate-dev, prod -> tfstate-prod)
 #
@@ -55,6 +56,7 @@ ROLE_ACR_PULL="7f951dda-4ed3-4680-a7ca-43fe172d538d"
 ROLE_ACR_PUSH="8311e382-0749-4cb8-b61a-304f252e45ec"
 ROLE_AKS_CLUSTER_USER="4abbcc35-e782-43d8-92c5-2d3f1bd2253f"
 ROLE_AKS_RBAC_WRITER="a7ffa36f-339b-4b5c-8bdf-e2c188b2c0eb"
+ROLE_AKS_RBAC_READER="7f6c6a51-bcf8-42ba-9220-52d62157d7db"
 
 step() { printf '\n==> %s\n' "$1"; }
 
@@ -98,7 +100,7 @@ printf '%s\n' \
   "             each with ONE federated credential (its GitHub environment), NO secret" \
   "  Azure      per identity: Contributor (subscription)," \
   "             RBAC Administrator limited to Network Contributor, AcrPull, AcrPush,
-             AKS Cluster User Role, AKS RBAC Writer (subscription)," \
+             AKS Cluster User Role, AKS RBAC Writer, AKS RBAC Reader (subscription)," \
   "             Storage Blob Data Contributor on its own state container" \
   "  GitHub     environments dev (any branch) and prod (main only + approval by $PROD_REVIEWER)," \
   "             each with secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID" \
@@ -115,7 +117,7 @@ fi
 TMP_ASSIGNMENT=$(mktemp)
 trap 'rm -f "$TMP_ASSIGNMENT"' EXIT
 
-ALLOWED="{$ROLE_NETWORK_CONTRIBUTOR, $ROLE_ACR_PULL, $ROLE_ACR_PUSH, $ROLE_AKS_CLUSTER_USER, $ROLE_AKS_RBAC_WRITER}"
+ALLOWED="{$ROLE_NETWORK_CONTRIBUTOR, $ROLE_ACR_PULL, $ROLE_ACR_PUSH, $ROLE_AKS_CLUSTER_USER, $ROLE_AKS_RBAC_WRITER, $ROLE_AKS_RBAC_READER}"
 CONDITION="((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals $ALLOWED)) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals $ALLOWED))"
 
 # Create a role assignment unless the same one already exists. If it exists

@@ -157,8 +157,8 @@ Every scope is as small as possible.
 
 The pipeline itself may only hand out the roles this repo assigns: its
 "RBAC Administrator" permission has a condition limiting it to Network
-Contributor, AcrPull, AcrPush, AKS Cluster User Role and AKS RBAC Writer
-(`bootstrap/oidc-setup.sh`). It can never assign Owner, or give itself more.
+Contributor, AcrPull, AcrPush, AKS Cluster User Role, AKS RBAC Writer and
+AKS RBAC Reader (`bootstrap/oidc-setup.sh`). It can never assign Owner, or give itself more.
 
 ### App pipeline identity `id-lopez-<env>-eus2-github-app` (Section 9)
 - **What:** a managed identity with a **federated credential**: GitHub
@@ -174,6 +174,7 @@ Contributor, AcrPull, AcrPush, AKS Cluster User Role and AKS RBAC Writer
 | `github-app-acr-push` | AcrPush | this environment's registry | push the built, scanned image |
 | `github-app-aks-user` | AKS Cluster User Role | the cluster | get its connection details |
 | `github-app-aks-writer` | AKS RBAC Writer | namespace **`default`** only | create/update the app's Deployment, Service, ConfigMap |
+| `user-aks-reader` (dev) | AKS RBAC Reader | the cluster | a **person** looks inside with `kubectl get` (read-only, no Secrets). Their object ID comes from the GitHub environment variable `AKS_READER_PRINCIPAL_ID`, never from this public repo |
 | `github-app-acr-pull-dev` (prod only) | AcrPull | the **dev** registry | read the tested image to promote it to prod, by digest |
 
 - **Why `default`:** no built-in AKS role below Cluster Admin may create
@@ -270,20 +271,21 @@ Contributor, AcrPull, AcrPush, AKS Cluster User Role and AKS RBAC Writer
 | See what would change (free) | **Terragrunt plan**, dev, `.` |
 | Deploy the free parts | **Terragrunt apply**, dev, `.` (AKS excluded) |
 | Deploy the registry | **Terragrunt apply**, dev, `acr` |
-| Test window / presentation: deploy AKS + its app pool + its 3 roles | **Terragrunt apply**, dev, `.`, tick **deploy_aks** |
-| Afterwards: remove AKS | **Terragrunt destroy**, 5 runs (below) |
+| Test window / presentation: deploy AKS + its app pool + its 4 roles | **Terragrunt apply**, dev, `.`, tick **deploy_aks** |
+| Afterwards: remove AKS | **Terragrunt destroy**, 6 runs (below) |
 
 Removing only AKS (keep the network, identities and registry): run
-**Terragrunt destroy** 5 times, in this order, ticking **deploy_aks** every
-time. The 3 role assignments are granted *on* the cluster (or to its node
+**Terragrunt destroy** 6 times, in this order, ticking **deploy_aks** every
+time. The 4 role assignments are granted *on* the cluster (or to its node
 identity) and the app pool lives *inside* it, so they go first and the
 cluster goes last:
 
-1. directory `role-assignments/github-app-aks-writer`, confirm `destroy dev/role-assignments/github-app-aks-writer`
-2. directory `role-assignments/github-app-aks-user`, confirm `destroy dev/role-assignments/github-app-aks-user`
-3. directory `aks-node-pools/apppool`, confirm `destroy dev/aks-node-pools/apppool`
-4. directory `role-assignments/aks-kubelet-acr-pull`, confirm `destroy dev/role-assignments/aks-kubelet-acr-pull`
-5. directory `aks`, confirm `destroy dev/aks`
+1. directory `role-assignments/user-aks-reader`, confirm `destroy dev/role-assignments/user-aks-reader`
+2. directory `role-assignments/github-app-aks-writer`, confirm `destroy dev/role-assignments/github-app-aks-writer`
+3. directory `role-assignments/github-app-aks-user`, confirm `destroy dev/role-assignments/github-app-aks-user`
+4. directory `aks-node-pools/apppool`, confirm `destroy dev/aks-node-pools/apppool`
+5. directory `role-assignments/aks-kubelet-acr-pull`, confirm `destroy dev/role-assignments/aks-kubelet-acr-pull`
+6. directory `aks`, confirm `destroy dev/aks`
 
 Check afterwards: `az aks list -o table` shows no cluster, and
 `az group list -o table` shows no `MC_...` node resource group.
