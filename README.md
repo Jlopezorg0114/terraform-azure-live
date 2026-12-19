@@ -36,7 +36,7 @@ terraform-azure-live/
 │   ├── role-assignments/{aks-network-contributor-subnet,
 │   │                     aks-network-contributor-route-table, aks-kubelet-acr-pull}/
 │   ├── aks/                  Kubernetes cluster + its system-only node pool
-│   └── aks-node-pools/apppool/  The app's node pool (Spot in dev)
+│   └── aks-node-pools/apppool/  The app's node pool
 ├── prod/                     Same layout as dev, with prod's values
 └── bootstrap/                One-time manual setup (see bootstrap/README.md)
     ├── bootstrap-state.sh
