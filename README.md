@@ -167,6 +167,13 @@ Then review the plan and the lock file change in a pull request.
 | `MissingSubscriptionRegistration` | Run `bootstrap/register-providers.sh` |
 | `state blob is already locked` | Another run is in progress. Wait. If a crashed run left the lock, use `terragrunt run -- force-unlock <LOCK_ID>`, carefully. |
 | Old module code is used after changing `module_version` | Delete the component's `.terragrunt-cache/` folder and plan again |
+| `Required plugins are not installed` / provider checksum mismatch in a local plan | A stale `.terragrunt-cache/` from an older lock file. Delete that unit's `.terragrunt-cache/` and plan again |
+| `CanceledAndSupersededDueToAnotherOperation` on a subnet association | Two units changed the same subnet at once (NSG + route table association). Re-run the apply: finished units show no changes, the cancelled one is added. Check afterwards that both are attached: `az network vnet subnet show ... --query "{nsg:networkSecurityGroup.id, rt:routeTable.id}"` |
+| `BLOCKED: AKS ... not applied until the presentation` | The AKS safety lock. Apply/destroy only with the **deploy_aks** box ticked (plan always includes AKS) |
+| `403 ... ABAC condition that is not fulfilled` when creating a role assignment | The pipeline may grant only the roles listed in `bootstrap/oidc-setup.sh`. Add the role there, re-run the script, then re-run the job |
+| AKS: `NotAvailableForSubscription` or a quota error for the VM size | Check before choosing a size: `az vm list-skus -l eastus2 --size Standard_D2pls --all -o table` and `az vm list-usage -l eastus2 -o table`. Pick an offered size with enough vCPU quota |
+| The prod run sits at **Waiting** | The prod environment needs a reviewer: open the run, **Review deployments**, approve |
+| A PR can't merge although CI passed and it's approved | The ruleset requires an up-to-date branch: `gh pr update-branch <N>`, wait for CI, merge |
 
 ## Destroying
 
