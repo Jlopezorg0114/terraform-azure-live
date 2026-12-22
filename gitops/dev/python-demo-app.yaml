@@ -1,0 +1,27 @@
+# python-demo-app, VIEW ONLY: ArgoCD shows its objects and health next to the
+# platform apps, but never changes it. CD (python-demo-app's pipeline) stays
+# in charge: it creates the Secret and sets the image by digest.
+#   - no syncPolicy: ArgoCD never syncs it by itself (don't press Sync: the
+#     manifests hold a placeholder image)
+#   - ignoreDifferences on the image: the digest CD set isn't "drift"
+#   - no finalizer: deleting this Application never deletes the app
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: python-demo-app
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Jlopezorg0114/python-demo-app.git
+    targetRevision: main
+    path: k8s/dev
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: default
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: python-demo-app
+      jsonPointers:
+        - /spec/template/spec/containers/0/image

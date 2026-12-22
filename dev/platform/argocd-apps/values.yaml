@@ -1,0 +1,26 @@
+# argocd-apps (chart 2.0.10): creates ONE "root" Application, the "app of
+# apps". It points ArgoCD at gitops/dev in this repo; every Application file
+# there (Prometheus, Loki, Grafana, Alloy, python-demo-app) is then created
+# and kept in sync from Git. Change a file in gitops/dev, merge, and ArgoCD
+# applies it: that's GitOps.
+
+applications:
+  platform-dev:
+    namespace: argocd
+    project: default
+    # Deleting this root app deletes the Applications it created (and, through
+    # their own finalizers, what they installed). python-demo-app has no
+    # finalizer, so the real app is never deleted from here.
+    finalizers:
+      - resources-finalizer.argocd.argoproj.io
+    source:
+      repoURL: https://github.com/Jlopezorg0114/terraform-azure-live.git
+      targetRevision: main
+      path: gitops/dev
+    destination:
+      server: https://kubernetes.default.svc
+      namespace: argocd
+    syncPolicy:
+      automated:
+        prune: true    # a file removed from Git -> its Application is removed
+        selfHeal: true # a change made by hand is put back to what Git says

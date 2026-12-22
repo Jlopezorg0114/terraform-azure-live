@@ -116,6 +116,36 @@ locals {
       requires_aks   = true
       description    = "A person views the cluster read-only (kubectl get)."
     }
+
+    # --- Phase 2: Kubernetes admin (ArgoCD, Prometheus, Loki, Grafana) -------
+    # The student: full admin INSIDE the cluster (all namespaces, nodes,
+    # Secrets, port-forward to the dashboards). The teacher asked for admin
+    # access across everything; in Azure the student is already Owner, but
+    # Owner gives no rights inside a cluster that uses Azure RBAC for
+    # Kubernetes. Same object ID as user-aks-reader (GitHub variable).
+    "user-aks-cluster-admin" = {
+      role           = "Azure Kubernetes Service RBAC Cluster Admin"
+      scope_unit     = "aks"
+      scope_output   = "id"
+      principal_unit = null
+      principal_env  = "AKS_READER_PRINCIPAL_ID"
+      principal_type = "User"
+      requires_aks   = true
+      description    = "The student administers the cluster (Phase 2)."
+    }
+    # The infra pipeline ITSELF: Terraform's Helm provider installs ArgoCD,
+    # which adds CRDs, namespaces and cluster roles. Only Cluster Admin can.
+    # WHO: the GitHub variable INFRA_PRINCIPAL_ID (set by oidc-setup.sh).
+    "infra-aks-cluster-admin" = {
+      role           = "Azure Kubernetes Service RBAC Cluster Admin"
+      scope_unit     = "aks"
+      scope_output   = "id"
+      principal_unit = null
+      principal_env  = "INFRA_PRINCIPAL_ID"
+      principal_type = "ServicePrincipal"
+      requires_aks   = true
+      description    = "The infra pipeline installs Helm charts (ArgoCD) into the cluster."
+    }
   }
 
   a = local.assignments[basename(get_terragrunt_dir())]

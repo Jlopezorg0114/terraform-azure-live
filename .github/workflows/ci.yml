@@ -29,4 +29,4 @@ concurrency:
 jobs:
   terragrunt:
     name: Terragrunt
-    uses: Jlopezorg0114/github-reusable-workflows/.github/workflows/terragrunt-validate.yml@v2.5.0
+    uses: Jlopezorg0114/github-reusable-workflows/.github/workflows/terragrunt-validate.yml@v2.7.0
