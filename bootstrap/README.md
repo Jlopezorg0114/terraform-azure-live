@@ -128,10 +128,11 @@ second documented bootstrap step. Run it once, after `bootstrap-state.sh`:
 | App registrations `gh-terraform-azure-live-dev` / `-prod` | With a service principal each. **No client secret.** |
 | Federated credential (one per app) | Trusts GitHub tokens whose subject is `<prefix>:environment:<env>`, so the dev identity only works in the `dev` environment, prod only in `prod`. The prefix is read from GitHub (`repos/<repo>/actions/oidc/customization/sub`): with immutable subjects it includes permanent IDs, e.g. `repo:Jlopezorg0114@366863709/terraform-azure-live@1489564198`, so a recreated repo with the same name can't reuse the trust. |
 | Contributor (subscription) | Create resource groups and resources. Can't grant permissions or remove locks. |
-| RBAC Administrator (subscription), **with a condition** | May only assign/remove the roles the code assigns: **Network Contributor**, **AcrPull** (AKS), and **AcrPush**, **AKS Cluster User Role**, **AKS RBAC Writer** (app pipeline, Section 9), and **AKS RBAC Reader** (a person's read-only `kubectl` access). Re-running the script widens the condition on an existing assignment (`~ condition updated`). |
+| RBAC Administrator (subscription), **with a condition** | May only assign/remove the roles the code assigns: **Network Contributor**, **AcrPull** (AKS), and **AcrPush**, **AKS Cluster User Role**, **AKS RBAC Writer** (app pipeline, Section 9), **AKS RBAC Reader** (a person's read-only `kubectl` access), and **AKS RBAC Cluster Admin** (Phase 2: the student, and the pipeline itself so Terraform's Helm provider can install ArgoCD; Kubernetes admin inside our clusters only, no Azure rights). Re-running the script widens the condition on an existing assignment (`~ condition updated`). |
 | Storage Blob Data Contributor | Only on its own state container (`tfstate-dev` / `tfstate-prod`). |
 | GitHub environments | `dev`: any branch. `prod`: `main` only + required reviewer. |
 | Environment secrets | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`. These are IDs, not passwords; they're secrets only so they're masked in the (public) logs. |
+| Environment variable | `INFRA_PRINCIPAL_ID`: that environment's service principal object ID, so Terragrunt can give the pipeline a Kubernetes role (Cluster Admin, for Helm) without the ID being written in this public repo. |
 
 **How OIDC works:** each job asks GitHub for a short-lived token that says
 "repo X, environment Y". Azure checks it against the federated credential and
