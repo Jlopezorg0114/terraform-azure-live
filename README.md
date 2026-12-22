@@ -173,6 +173,9 @@ Then review the plan and the lock file change in a pull request.
 | `403 ... ABAC condition that is not fulfilled` when creating a role assignment | The pipeline may grant only the roles listed in `bootstrap/oidc-setup.sh`. Add the role there, re-run the script, then re-run the job |
 | AKS: `NotAvailableForSubscription` or a quota error for the VM size | Check before choosing a size: `az vm list-skus -l eastus2 --size Standard_D2pls --all -o table` and `az vm list-usage -l eastus2 -o table`. Pick an offered size with enough vCPU quota |
 | The prod run sits at **Waiting** | The prod environment needs a reviewer: open the run, **Review deployments**, approve |
+| Helm unit: `Forbidden` / `User ... cannot list resource` | Azure RBAC can take a few minutes to reach the cluster after `infra-aks-cluster-admin` is created. Wait 5 minutes, **Re-run failed jobs** |
+| Helm unit: `exec: "kubelogin": executable file not found` | The workflow must be on github-reusable-workflows **v2.7.0** or later (installs kubelogin) |
+| An ArgoCD app shows **OutOfSync** or **Degraded** | `kubectl -n argocd get applications`, then open the app in the UI for the error. `python-demo-app` is view only: OutOfSync there is expected, never press Sync |
 | A PR can't merge although CI passed and it's approved | The ruleset requires an up-to-date branch: `gh pr update-branch <N>`, wait for CI, merge |
 
 ## Destroying
@@ -208,6 +211,31 @@ AKS waits (`dependencies` block) until its subnet's NSG and route table are atta
 | `plan` | runs | runs |
 | `run --all ... apply` | unit is **Excluded** | runs |
 | `apply` in `aks/` | **fails** with "BLOCKED" | runs |
+
+## Phase 2: ArgoCD and monitoring (dev only)
+
+Terraform installs **only ArgoCD**. ArgoCD then installs everything else from Git (GitOps):
+
+```
+dev/platform/argocd       Terraform + Helm -> Argo CD (namespace argocd)
+dev/platform/argocd-apps  Terraform + Helm -> root Application "platform-dev"
+                                               watches gitops/dev on main
+gitops/dev/*.yaml         ArgoCD -> Prometheus, Loki, Alloy, Grafana (namespace monitoring)
+                                    python-demo-app (view only; CD deploys it)
+```
+
+- Chart and version per unit: `dev/env.hcl` under `platform`. Settings: the unit's `values.yaml`. Everything is pinned.
+- Both units use `_envcommon/helm-release.hcl` (module `helm-release`). It generates the `helm` provider: the cluster's address and CA from `azurerm_kubernetes_cluster`, sign-in with **kubelogin** using the job's `az login` (the workflows install kubelogin).
+- Gated by **deploy_aks** like AKS. They wait for the app pool and `role-assignments/infra-aks-cluster-admin`.
+- New role assignments: **AKS RBAC Cluster Admin** for the student (`user-aks-cluster-admin`, from `AKS_READER_PRINCIPAL_ID`) and for the infra pipeline (`infra-aks-cluster-admin`, from `INFRA_PRINCIPAL_ID`, set by `bootstrap/oidc-setup.sh`).
+- **No public IPs.** Open the UIs with port-forward:
+
+```
+kubectl port-forward -n argocd svc/argocd-server 8080:80
+kubectl port-forward -n monitoring svc/grafana 3000:80
+```
+
+Passwords are generated inside the cluster (`argocd-initial-admin-secret`, Secret `grafana` in `monitoring`). Comments in `dev/platform/argocd/values.yaml` and `gitops/dev/grafana.yaml` show how to read them.
 
 ## Deploying (GitHub Actions)
 

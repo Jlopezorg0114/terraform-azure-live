@@ -1,0 +1,51 @@
+# Grafana: dashboards for metrics (Prometheus) and logs (Loki), both already
+# set up as data sources. The admin password is generated INSIDE the cluster:
+#   kubectl -n monitoring get secret grafana -o jsonpath='{.data.admin-password}' | base64 -d
+# Open it with:  kubectl port-forward -n monitoring svc/grafana 3000:80
+# The "grafana" chart moved to the grafana-community repository (the copy in
+# grafana/helm-charts is deprecated).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: grafana
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://grafana-community.github.io/helm-charts
+    chart: grafana
+    targetRevision: 15.5.1 # Grafana 13.4.0
+    helm:
+      releaseName: grafana
+      valuesObject:
+        persistence:
+          enabled: false
+        testFramework:
+          enabled: false
+        resources:
+          requests: { cpu: 20m, memory: 96Mi }
+          limits: { memory: 256Mi }
+        datasources:
+          datasources.yaml:
+            apiVersion: 1
+            datasources:
+              - name: Prometheus
+                type: prometheus
+                url: http://prometheus-server.monitoring.svc
+                access: proxy
+                isDefault: true
+              - name: Loki
+                type: loki
+                url: http://loki.monitoring.svc:3100
+                access: proxy
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

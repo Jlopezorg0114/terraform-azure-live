@@ -56,4 +56,7 @@ locals {
       }
     }
   }
+
+  # Phase 2 platform charts run in dev only (see dev/env.hcl).
+  platform = {}
 }

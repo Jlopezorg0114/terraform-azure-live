@@ -61,4 +61,24 @@ locals {
       }
     }
   }
+
+  # Phase 2: Helm charts Terraform installs into AKS; the key is the folder
+  # name in platform/. Terraform installs ONLY ArgoCD (and its root app);
+  # ArgoCD then installs Prometheus, Loki, Grafana and Alloy from gitops/dev.
+  # Chart versions are pinned. Values are in each unit's values.yaml.
+  platform = {
+    argocd = {
+      namespace     = "argocd"
+      repository    = "https://argoproj.github.io/argo-helm"
+      chart         = "argo-cd"
+      chart_version = "10.20.12" # Argo CD v3.6.6
+    }
+    argocd-apps = {
+      namespace     = "argocd"
+      repository    = "https://argoproj.github.io/argo-helm"
+      chart         = "argocd-apps"
+      chart_version = "2.0.10"
+      after         = ["platform/argocd"] # needs ArgoCD's CRDs first
+    }
+  }
 }

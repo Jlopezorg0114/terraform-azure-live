@@ -1,0 +1,42 @@
+# Argo CD (chart argo-cd 10.20.12): a tiny, single-copy install for dev.
+# Must fit on the dev app pool's one node (2 vCPU / 4 GiB) next to the app
+# and the monitoring stack. Pods land on apppool by themselves: the system
+# pool is tainted CriticalAddonsOnly.
+#
+# Reach the UI only with:  kubectl port-forward -n argocd svc/argocd-server 8080:80
+# then http://localhost:8080, user "admin", password:
+#   kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
+# The password is generated INSIDE the cluster; it's never in Git or Terraform.
+
+configs:
+  params:
+    # Plain HTTP inside the cluster. Safe here: the Service is ClusterIP (no
+    # public IP), reachable only through kubectl port-forward.
+    server.insecure: true
+
+# Not needed for a demo: single sign-on (Dex) and notifications.
+dex:
+  enabled: false
+notifications:
+  enabled: false
+# ApplicationSets (templates that generate Applications): not used.
+applicationSet:
+  replicas: 0
+
+# Small requests so the scheduler fits everything; limits cap runaways.
+controller:
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 512Mi }
+repoServer:
+  resources:
+    requests: { cpu: 20m, memory: 128Mi }
+    limits: { memory: 256Mi }
+server:
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { memory: 192Mi }
+redis:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 96Mi }
