@@ -25,7 +25,11 @@
 #     "Network Contributor" and "AcrPull" (AKS), and for the app pipeline
 #     (Section 9) "AcrPush", "Azure Kubernetes Service Cluster User Role",
 #     "Azure Kubernetes Service RBAC Writer" and "Azure Kubernetes Service RBAC
-#     Reader" (a person's read-only kubectl access). Never Owner, never itself.
+#     Reader" (a person's read-only kubectl access), and "Azure Kubernetes
+#     Service RBAC Cluster Admin" (Phase 2: the student, and this pipeline so
+#     Terraform's Helm provider can install ArgoCD). That last one is
+#     Kubernetes admin INSIDE our clusters only; it gives no Azure permissions.
+#     Never Owner, never more Azure rights for itself.
 #   - Storage Blob Data Contributor on ITS OWN state container only
 #     (dev -> tfstate-dev, prod -> tfstate-prod)
 #
@@ -36,6 +40,9 @@
 #   - environment SECRETS AZURE_CLIENT_ID / AZURE_TENANT_ID /
 #     AZURE_SUBSCRIPTION_ID. These are IDs, not passwords; they are stored
 #     as secrets only so they are blanked out of the (public) workflow logs.
+#   - environment VARIABLE INFRA_PRINCIPAL_ID: the object ID of that
+#     environment's service principal, so Terragrunt can give the pipeline
+#     a Kubernetes role without writing the ID into this public repo.
 #
 # Safe to run more than once: existing items are kept, not duplicated.
 # Usage:  ./bootstrap/oidc-setup.sh
@@ -57,6 +64,7 @@ ROLE_ACR_PUSH="8311e382-0749-4cb8-b61a-304f252e45ec"
 ROLE_AKS_CLUSTER_USER="4abbcc35-e782-43d8-92c5-2d3f1bd2253f"
 ROLE_AKS_RBAC_WRITER="a7ffa36f-339b-4b5c-8bdf-e2c188b2c0eb"
 ROLE_AKS_RBAC_READER="7f6c6a51-bcf8-42ba-9220-52d62157d7db"
+ROLE_AKS_RBAC_CLUSTER_ADMIN="b1ff04bb-8a4e-4dc4-8eb5-8693973ce19b"
 
 step() { printf '\n==> %s\n' "$1"; }
 
@@ -100,10 +108,12 @@ printf '%s\n' \
   "             each with ONE federated credential (its GitHub environment), NO secret" \
   "  Azure      per identity: Contributor (subscription)," \
   "             RBAC Administrator limited to Network Contributor, AcrPull, AcrPush,
-             AKS Cluster User Role, AKS RBAC Writer, AKS RBAC Reader (subscription)," \
+             AKS Cluster User Role, AKS RBAC Writer, AKS RBAC Reader,
+             AKS RBAC Cluster Admin (subscription)," \
   "             Storage Blob Data Contributor on its own state container" \
   "  GitHub     environments dev (any branch) and prod (main only + approval by $PROD_REVIEWER)," \
-  "             each with secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID" \
+  "             each with secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
+             and variable INFRA_PRINCIPAL_ID" \
   "Cost: free."
 read -r -p "Type 'yes' to continue: " answer
 if [[ "$answer" != "yes" ]]; then
@@ -117,7 +127,7 @@ fi
 TMP_ASSIGNMENT=$(mktemp)
 trap 'rm -f "$TMP_ASSIGNMENT"' EXIT
 
-ALLOWED="{$ROLE_NETWORK_CONTRIBUTOR, $ROLE_ACR_PULL, $ROLE_ACR_PUSH, $ROLE_AKS_CLUSTER_USER, $ROLE_AKS_RBAC_WRITER, $ROLE_AKS_RBAC_READER}"
+ALLOWED="{$ROLE_NETWORK_CONTRIBUTOR, $ROLE_ACR_PULL, $ROLE_ACR_PUSH, $ROLE_AKS_CLUSTER_USER, $ROLE_AKS_RBAC_WRITER, $ROLE_AKS_RBAC_READER, $ROLE_AKS_RBAC_CLUSTER_ADMIN}"
 CONDITION="((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals $ALLOWED)) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals $ALLOWED))"
 
 # Create a role assignment unless the same one already exists. If it exists
@@ -206,6 +216,9 @@ for env in "${ENVIRONMENTS[@]}"; do
   gh secret set AZURE_CLIENT_ID --env "$env" --repo "$GITHUB_REPO" --body "$app_id"
   gh secret set AZURE_TENANT_ID --env "$env" --repo "$GITHUB_REPO" --body "$TENANT_ID"
   gh secret set AZURE_SUBSCRIPTION_ID --env "$env" --repo "$GITHUB_REPO" --body "$SUBSCRIPTION_ID"
+  # Not a secret, but kept out of the repo: the pipeline's own object ID, for
+  # role assignments TO the pipeline (Kubernetes Cluster Admin for Helm).
+  gh variable set INFRA_PRINCIPAL_ID --env "$env" --repo "$GITHUB_REPO" --body "$sp_oid"
 done
 
 step "Done"
