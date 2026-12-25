@@ -29,9 +29,11 @@ controller:
     requests: { cpu: 50m, memory: 256Mi }
     limits: { memory: 512Mi }
 repoServer:
+  # Renders the Helm charts for every Application. 256Mi was OOMKilled
+  # while rendering the first four charts at once.
   resources:
     requests: { cpu: 20m, memory: 128Mi }
-    limits: { memory: 256Mi }
+    limits: { memory: 512Mi }
 server:
   resources:
     requests: { cpu: 20m, memory: 64Mi }
