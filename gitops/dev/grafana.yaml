@@ -24,9 +24,10 @@ spec:
           enabled: false
         testFramework:
           enabled: false
+        # 256Mi was OOMKilled once while the Explore page loaded.
         resources:
-          requests: { cpu: 20m, memory: 96Mi }
-          limits: { memory: 256Mi }
+          requests: { cpu: 20m, memory: 128Mi }
+          limits: { memory: 512Mi }
         datasources:
           datasources.yaml:
             apiVersion: 1
