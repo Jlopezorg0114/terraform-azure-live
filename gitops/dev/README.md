@@ -13,7 +13,20 @@ installs and keeps in sync.
 | `grafana.yaml` | Grafana, with Prometheus and Loki already set up as data sources | `monitoring` | automatically |
 | `python-demo-app.yaml` | The app, **view only** (CD deploys it) | `default` | never (don't press Sync) |
 
-Every chart version is pinned. To change one: edit the file, open a PR, merge;
+Each platform app is an official **Helm chart** plus **our own values file**:
+
+```
+gitops/dev/loki.yaml          ArgoCD Application: which chart, which version
+gitops/dev/values/loki.yaml   our settings (overrides the chart's default values.yaml)
+```
+
+The Application has two `sources`: the chart's Helm repository, and this repo
+(`ref: values`), so `valueFiles: [$values/gitops/dev/values/loki.yaml]` can
+point at our file. The root app does not read `values/` as manifests: it
+doesn't look inside subfolders.
+
+Every chart version is pinned. To change a setting, edit `values/<app>.yaml`;
+to upgrade a chart, change `targetRevision` in `<app>.yaml`. Open a PR, merge:
 ArgoCD applies it within about 3 minutes.
 
 **Why python-demo-app is view only:** its manifests contain a placeholder

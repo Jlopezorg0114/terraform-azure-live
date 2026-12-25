@@ -1,0 +1,26 @@
+# Prometheus (chart prometheus 31.3.1): metrics. Tiny: no Alertmanager or Pushgateway,
+# 1 day of data in temporary storage (lost when the pod restarts), small requests.
+#
+# Our settings for the chart, used by gitops/dev/prometheus.yaml. Every key here
+# overrides the chart's own default values.yaml; anything not set keeps
+# the chart default. Change it, open a PR, merge: ArgoCD applies it.
+
+alertmanager:
+  enabled: false
+prometheus-pushgateway:
+  enabled: false
+server:
+  retention: 1d
+  persistentVolume:
+    enabled: false
+  resources:
+    requests: { cpu: 50m, memory: 192Mi }
+    limits: { memory: 512Mi }
+kube-state-metrics:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 96Mi }
+prometheus-node-exporter:
+  resources:
+    requests: { cpu: 10m, memory: 16Mi }
+    limits: { memory: 48Mi }
