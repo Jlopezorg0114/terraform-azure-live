@@ -59,6 +59,24 @@ locals {
         os_disk_size_gb = 30
         priority        = "Regular"
       }
+
+      # Phase 2: a pool ONLY for observability (Prometheus, Alertmanager,
+      # Grafana, Loki, Alloy). Two Kubernetes features keep it that way:
+      #   - label workload=observability: those pods ask for it with a
+      #     nodeSelector, so they land here and nowhere else;
+      #   - taint workload=observability:NoSchedule: every OTHER pod is kept
+      #     off, unless it carries a matching toleration.
+      # DaemonSets that must run on every node (node-exporter, Cilium, the
+      # CSI drivers) tolerate the taint and still run here.
+      # ~$2.10/day. Quota: dev then uses 6 of the 10 Arm64 vCPUs.
+      obspool = {
+        vm_size         = "Standard_D2pls_v7"
+        node_count      = 1
+        os_disk_size_gb = 30
+        priority        = "Regular"
+        node_labels     = { workload = "observability" }
+        node_taints     = ["workload=observability:NoSchedule"]
+      }
     }
   }
 
