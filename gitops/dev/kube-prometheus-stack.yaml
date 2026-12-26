@@ -1,0 +1,54 @@
+# kube-prometheus-stack: the usual production monitoring bundle. One Helm
+# chart installs the Prometheus Operator, Prometheus, Alertmanager, Grafana
+# (with ready-made dashboards), kube-state-metrics, node-exporter, and the
+# standard alert rules. Our settings: values/kube-prometheus-stack.yaml.
+# Replaces the separate prometheus and grafana charts.
+#
+# Grafana: kubectl port-forward -n monitoring svc/kps-grafana 3000:80
+# password: kubectl -n monitoring get secret kps-grafana \
+#             -o jsonpath='{.data.admin-password}' | base64 -d
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  # Two sources: the official Helm chart, and this repo for our values file
+  # ($values = the source with ref: values).
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      targetRevision: 96.10.0 # Prometheus Operator v0.96.0
+      helm:
+        releaseName: kps
+        valueFiles:
+          - $values/gitops/dev/values/kube-prometheus-stack.yaml
+    - repoURL: https://github.com/Jlopezorg0114/terraform-azure-live.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  # The operator's webhook certificate is filled in by a job after install,
+  # so ArgoCD would always see it as different from the chart: ignore it.
+  ignoreDifferences:
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+      jqPathExpressions:
+        - .webhooks[]?.clientConfig.caBundle
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      jqPathExpressions:
+        - .webhooks[]?.clientConfig.caBundle
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      # The chart's CRDs are too big for a normal apply (annotation limit).
+      - ServerSideApply=true
+      - RespectIgnoreDifferences=true

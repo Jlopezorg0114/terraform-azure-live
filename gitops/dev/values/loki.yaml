@@ -23,6 +23,14 @@ loki:
           period: 24h
 singleBinary:
   replicas: 1
+  # Runs on the observability node pool (see values/kube-prometheus-stack.yaml).
+  nodeSelector:
+    workload: observability
+  tolerations:
+    - key: workload
+      operator: Equal
+      value: observability
+      effect: NoSchedule
   persistence:
     enabled: false
   # With persistence off the chart mounts nothing at /var/loki, and

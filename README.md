@@ -220,7 +220,8 @@ Terraform installs **only ArgoCD**. ArgoCD then installs everything else from Gi
 dev/platform/argocd       Terraform + Helm -> Argo CD (namespace argocd)
 dev/platform/argocd-apps  Terraform + Helm -> root Application "platform-dev"
                                                watches gitops/dev on main
-gitops/dev/*.yaml         ArgoCD -> Prometheus, Loki, Alloy, Grafana (namespace monitoring)
+gitops/dev/*.yaml         ArgoCD -> kube-prometheus-stack, Loki, Alloy (namespace monitoring,
+                                    on the obspool node pool)
 gitops/dev/values/*.yaml  our values.yaml for each of those Helm charts
                                     python-demo-app (view only; CD deploys it)
 ```
@@ -233,10 +234,10 @@ gitops/dev/values/*.yaml  our values.yaml for each of those Helm charts
 
 ```
 kubectl port-forward -n argocd svc/argocd-server 8080:80
-kubectl port-forward -n monitoring svc/grafana 3000:80
+kubectl port-forward -n monitoring svc/kps-grafana 3000:80
 ```
 
-Passwords are generated inside the cluster (`argocd-initial-admin-secret`, Secret `grafana` in `monitoring`). Comments in `dev/platform/argocd/values.yaml` and `gitops/dev/grafana.yaml` show how to read them.
+Passwords are generated inside the cluster (`argocd-initial-admin-secret`, Secret `kps-grafana` in `monitoring`). Comments in `dev/platform/argocd/values.yaml` and `gitops/dev/kube-prometheus-stack.yaml` show how to read them.
 
 ## Deploying (GitHub Actions)
 
