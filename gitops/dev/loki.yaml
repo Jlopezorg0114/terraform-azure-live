@@ -10,61 +10,19 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: default
-  source:
-    repoURL: https://grafana.github.io/helm-charts
-    chart: loki
-    targetRevision: 7.7.0 # Loki 3.6.20
-    helm:
-      releaseName: loki
-      valuesObject:
-        deploymentMode: SingleBinary
-        loki:
-          auth_enabled: false
-          commonConfig:
-            replication_factor: 1
-          storage:
-            type: filesystem
-          schemaConfig:
-            configs:
-              - from: "2024-04-01"
-                store: tsdb
-                object_store: filesystem
-                schema: v13
-                index:
-                  prefix: loki_index_
-                  period: 24h
-        singleBinary:
-          replicas: 1
-          persistence:
-            enabled: false
-          # With persistence off the chart mounts nothing at /var/loki, and
-          # the container's own filesystem is read-only. Give Loki a
-          # temporary folder there (emptyDir: deleted with the pod).
-          extraVolumes:
-            - name: data
-              emptyDir: {}
-          extraVolumeMounts:
-            - name: data
-              mountPath: /var/loki
-          resources:
-            requests: { cpu: 50m, memory: 128Mi }
-            limits: { memory: 384Mi }
-        write:
-          replicas: 0
-        read:
-          replicas: 0
-        backend:
-          replicas: 0
-        gateway:
-          enabled: false
-        chunksCache:
-          enabled: false
-        resultsCache:
-          enabled: false
-        lokiCanary:
-          enabled: false
-        test:
-          enabled: false
+  # Two sources: the official Helm chart, and this repo for our values file
+  # ($values = the source with ref: values).
+  sources:
+    - repoURL: https://grafana.github.io/helm-charts
+      chart: loki
+      targetRevision: 7.7.0 # Loki 3.6.20
+      helm:
+        releaseName: loki
+        valueFiles:
+          - $values/gitops/dev/values/loki.yaml
+    - repoURL: https://github.com/Jlopezorg0114/terraform-azure-live.git
+      targetRevision: main
+      ref: values
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring
