@@ -43,6 +43,22 @@ spec:
       kind: ValidatingWebhookConfiguration
       jqPathExpressions:
         - .webhooks[]?.clientConfig.caBundle
+    # Grafana's chart makes a random admin password. Helm keeps it by reading
+    # the existing Secret back (lookup); ArgoCD renders with helm template,
+    # which can't, so every re-render (each commit, or the 24h cache expiry)
+    # would make a NEW password and restart Grafana. Keep the first one:
+    # ignore the password and the checksum that would restart the pod.
+    - kind: Secret
+      name: kps-grafana
+      namespace: monitoring
+      jsonPointers:
+        - /data/admin-password
+    - group: apps
+      kind: Deployment
+      name: kps-grafana
+      namespace: monitoring
+      jsonPointers:
+        - /spec/template/metadata/annotations/checksum~1secret
   syncPolicy:
     automated:
       prune: true
