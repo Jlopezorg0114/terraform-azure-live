@@ -8,6 +8,16 @@
 controller:
   type: deployment
   replicas: 1
+  # Runs on the observability node pool (see values/kube-prometheus-stack.yaml).
+  # One pod is enough: it reads logs through the Kubernetes API, not from
+  # each node's disk, so it doesn't need to be a DaemonSet.
+  nodeSelector:
+    workload: observability
+  tolerations:
+    - key: workload
+      operator: Equal
+      value: observability
+      effect: NoSchedule
 alloy:
   resources:
     requests: { cpu: 20m, memory: 64Mi }
