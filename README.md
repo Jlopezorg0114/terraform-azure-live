@@ -221,6 +221,7 @@ dev/platform/argocd       Terraform + Helm -> Argo CD (namespace argocd)
 dev/platform/argocd-apps  Terraform + Helm -> root Application "platform-dev"
                                                watches gitops/dev on main
 gitops/dev/*.yaml         ArgoCD -> Prometheus, Loki, Alloy, Grafana (namespace monitoring)
+gitops/dev/values/*.yaml  our values.yaml for each of those Helm charts
                                     python-demo-app (view only; CD deploys it)
 ```
 
