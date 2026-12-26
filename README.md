@@ -230,6 +230,7 @@ gitops/dev/values/*.yaml  our values.yaml for each of those Helm charts
 - Both units use `_envcommon/helm-release.hcl` (module `helm-release`). It generates the `helm` provider: the cluster's address and CA from `azurerm_kubernetes_cluster`, sign-in with **kubelogin** using the job's `az login` (the workflows install kubelogin).
 - Gated by **deploy_aks** like AKS. They wait for the app pool and `role-assignments/infra-aks-cluster-admin`.
 - New role assignments: **AKS RBAC Cluster Admin** for the student (`user-aks-cluster-admin`, from `AKS_READER_PRINCIPAL_ID`) and for the infra pipeline (`infra-aks-cluster-admin`, from `INFRA_PRINCIPAL_ID`, set by `bootstrap/oidc-setup.sh`).
+- **Observability node pool** `aks-node-pools/obspool` (1 node): label `workload=observability` and taint `workload=observability:NoSchedule`. Monitoring pods choose it with a `nodeSelector` and are allowed on it by a matching `toleration`; other pods stay off. DaemonSets that tolerate every taint (node-exporter, Cilium, CSI drivers) still run on every node.
 - **No public IPs.** Open the UIs with port-forward:
 
 ```
