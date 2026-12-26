@@ -70,4 +70,9 @@ inputs = {
   priority              = local.pool.priority
   eviction_policy       = try(local.pool.eviction_policy, "Delete")
   spot_max_price        = try(local.pool.spot_max_price, -1)
+
+  # Optional, per pool in env.hcl: where pods may go. A label is matched by a
+  # pod's nodeSelector; a taint keeps pods off unless they tolerate it.
+  node_labels = try(local.pool.node_labels, {})
+  node_taints = try(local.pool.node_taints, [])
 }
